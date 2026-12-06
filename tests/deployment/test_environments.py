@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 HASH = 'a' * 64
 
 
-@pytest.mark.parametrize('version,name', [((3, 11), 'py311'), ((3, 13), 'py313')])
-def test_profile_supports_existing_and_new_images(version, name):
+@pytest.mark.parametrize('version,name', [((3, 13), 'py313')])
+def test_profile_supports_current_image(version, name):
     assert name in envs.lock_profile(system='Linux', machine='aarch64', version=version)
 
 
@@ -24,6 +24,7 @@ def test_profile_supports_existing_and_new_images(version, name):
     [
         ('Linux', 'armv7l', (3, 11)),
         ('Darwin', 'arm64', (3, 13)),
+        ('Linux', 'aarch64', (3, 11)),
         ('Linux', 'aarch64', (3, 12)),
         ('Linux', 'aarch64', (3, 14)),
     ],

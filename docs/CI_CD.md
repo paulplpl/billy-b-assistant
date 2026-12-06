@@ -51,3 +51,6 @@ Use native managed update UI, release environments, health checks and previous-r
 - [ ] Stable release approved and field update confirmed.
 
 No workflow or release has been created merely by adding this specification.
+
+## Runtime baseline (owner approved)
+Python 3.13 only for required application CI (x86-64/ARM64) and managed Raspberry Pi ARM64 installation checks (Trixie). Retain legacy lock artifacts and historical constraint tests to avoid unrelated upstream churn; they do not confer supported runtime status. The upstream AEC wheel publishing workflow is unchanged. Existing root installations must be migrated to a 3.13 bootstrap/venv before managed update. Sendspin dependencies must be locked and validated in the same 3.13 environment before production activation.

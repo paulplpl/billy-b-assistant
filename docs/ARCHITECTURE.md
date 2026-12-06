@@ -81,3 +81,5 @@ Analyze decoded PCM in Billy's owned playback path, independent of source. Use n
 
 ## ADR-015 — Optional Music Assistant / Sendspin (accepted)
 Music Assistant manages music-service providers, queue and player control. Billy implements an optional Sendspin endpoint using the existing player library/protocol, not a custom HA integration. Existing HA integration remains unchanged. One application environment targeting Python 3.13; Python 3.11 support no longer required by owner. Verify deployment locks, installer and CI before enforcing the runtime floor. Network streaming is not yet accepted; pairing, timestamp scheduling, buffer limits, source arbitration and hardware tests are required.
+
+Owner clarification: Python 3.11 backward compatibility is not required. Python 3.13 is the supported managed runtime (Raspberry Pi OS Trixie 64-bit baseline). The 3.11 historical lock/constraints remain for upstream ancestry and recovery reference, not supported deployment. No separate Sendspin interpreter. Bootstrap/migrate the original installation to 3.13 before relying on managed upgrades.

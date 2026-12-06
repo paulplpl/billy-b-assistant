@@ -30,8 +30,8 @@ def lock_profile(*, system=None, machine=None, version=None):
     version = sys.version_info[:2] if version is None else version
     if system != 'Linux' or machine not in {'aarch64', 'arm64'}:
         raise RuntimeError('Managed environments require 64-bit Raspberry Pi OS')
-    if tuple(version) not in {(3, 11), (3, 13)}:
-        raise RuntimeError('No tested dependency lock for this Python version')
+    if tuple(version) != (3, 13):
+        raise RuntimeError('Billy requires Python 3.13; upgrade Raspberry Pi OS or Python before migration')
     return f'linux-aarch64-py{version[0]}{version[1]}.lock'
 
 

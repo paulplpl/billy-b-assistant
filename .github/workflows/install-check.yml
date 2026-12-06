@@ -37,9 +37,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: bookworm
-            python: '3.11'
-            image: python:3.11-bookworm@sha256:c255868cf24d6ca01031d262fa952f59b108b96776625f3d7f1af85d5f28e26a
           - os: trixie
             python: '3.13'
             image: python:3.13-trixie@sha256:5b16f8c3c772f377a8a0133ee26cfe1d5b8359c88d408836281adb99fc6219d6
