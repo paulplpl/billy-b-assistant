@@ -1,5 +1,35 @@
 # ADR-016 — Audio source arbitration
 
+## Final owner clarification — upstream-first implementation scope
+
+Preserve upstream AI, telephone, local-song and wake-word lifecycles, native
+call/AI AEC, and native recovery after calls. Do not introduce a replacement
+global state machine or change existing upstream priorities unnecessarily.
+The new peer-source arbitration is limited to Bluetooth media versus Sendspin:
+the latest valid new playback request wins; connection/reconnection, retry
+and ordinary PCM arrivals cannot seize ownership. Adapt Sendspin to the
+existing upstream external-audio ownership and teardown interfaces with
+minimal changes. Keep the one-renderer, stale-generation rejection and
+motor-stop safety invariants. No new HA integration.
+
+Retain the previously approved single-press immediate music cutoff (phone
+answer/hang-up controls take precedence). Do not wait for a remote pause
+acknowledgement or double-press timer. Preserve native AI session controls.
+Resume eligible interrupted music where supported by the existing lifecycle
+and source adapter, but do not redesign native call/AI recovery or add a
+generic resume stack. Do not automatically restart an interrupted AI session.
+Local songs retain native ownership/lifecycle rather than joining a new
+three-way peer-source arbiter. Multiroom and source-independent wake-word AEC
+(OI-C05-001) remain deferred.
+
+This clarification supersedes earlier broad arbiter proposals and any
+conflicting wording below. C05.9 is now a minimal extension of upstream
+ownership for BT/Sendspin, with regression coverage for unchanged upstream
+behavior, immediate button cutoff, simultaneous play requests, reconnect,
+pause failure and stale frames. Implementation and physical verification
+remain pending.
+
+
 Status: owner-approved policy, implementation pending. Initial release scope:
 AI, Bluetooth media and calls, local songs, standalone Sendspin, UAME. Music
 Assistant remains optional; no new HA-specific integration.
