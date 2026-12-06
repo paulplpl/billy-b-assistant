@@ -64,12 +64,16 @@ class _Endpoints:
         self.mic_rate = None
         self.blocks_per_second = 1
         self._speaker = None
+        self._motion = None
 
     def _prepare(self):
         from core import audio
         from core.echo_canceller import EchoCanceller
 
         audio.reset_voice_band()
+        # Calls retain native speech-only animation; opt in only for media.
+        if not self._want_microphone and getattr(audio, 'mixed_motion_enabled', lambda: False)():
+            self._motion = audio.MotionSession(48000)
         self.aec = EchoCanceller(self._want_aec, track_playback_similarity=False)
         if self._want_aec and not self.aec.initialize():
             raise RuntimeError("Calling unavailable: WebRTC AEC3 could not start")
@@ -166,6 +170,8 @@ class _Endpoints:
     def stop_motors(self):
         from core import movements
 
+        if self._motion is not None:
+            self._motion.close()
         movements.stop_all_motors()
 
 
@@ -197,7 +203,10 @@ class ServiceEndpoints(_Endpoints):
     def render(self, mono):
         from core import audio
 
-        audio.render_external_pcm(self._speaker, mono, self.aec)
+        if self._motion is None:
+            audio.render_external_pcm(self._speaker, mono, self.aec)
+        else:
+            audio.render_external_pcm(self._speaker, mono, self.aec, self._motion)
 
 
 class SharedEndpoints(_Endpoints):
@@ -228,4 +237,7 @@ class SharedEndpoints(_Endpoints):
 
         # The incoming transport paces this at real time, so the queue stays
         # shallow; it is a handoff to the speaker's owner, not a buffer.
-        audio.playback_queue.put(("bluetooth", mono.tobytes(), self.aec))
+        item = ("bluetooth", mono.tobytes(), self.aec)
+        if self._motion is not None:
+            item += (self._motion,)
+        audio.playback_queue.put(item)

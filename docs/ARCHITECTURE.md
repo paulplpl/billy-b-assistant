@@ -75,3 +75,9 @@ Open items: physical button pin verification, OS and disk-space inventory, initi
 - C05: retain as a planned opt-in feature for songs that lack decomposed streams, including applicable external audio. Upstream normal decomposed-track playback remains unchanged. Default off; historical FFT code is recoverable from the fork parent; do not start it in the integrated baseline.
 - C06: approved UPDATE_REPOSITORY configuration; authoritative fork for releases and update identity.
 - C07: retain upstream presets now; additional personas will be committed separately.
+
+## ADR-014 — Universal Audio Motion Engine (accepted)
+Analyze decoded PCM in Billy's owned playback path, independent of source. Use native stem/speech/call policies when applicable; opt-in mixed music adds spectral animation. Retain scheduler/watchdog and source ownership. No ALSA loopback in the new architecture. Remove legacy OS loopback only after migration verification.
+
+## ADR-015 — Optional Music Assistant / Sendspin (accepted)
+Music Assistant manages music-service providers, queue and player control. Billy implements an optional Sendspin endpoint using the existing player library/protocol, not a custom HA integration. Existing HA integration remains unchanged. One application environment targeting Python 3.13; Python 3.11 support no longer required by owner. Verify deployment locks, installer and CI before enforcing the runtime floor. Network streaming is not yet accepted; pairing, timestamp scheduling, buffer limits, source arbitration and hardware tests are required.

@@ -594,6 +594,20 @@ def move_tail(duration=0.2):
             run_motor_async(TAIL, HEAD, speed_percent=80, duration=duration)
 
 
+def request_music_accent(*, head=False, tail=False):
+    """Bounded music accents; no competing head/tail drive or latched head."""
+    with _motor_lock:
+        if not MOTORS_ENABLED or not _gpio_active or head_out:
+            return
+        if any(_pwm.get(pin, {}).get("duty", 0) > 0 for pin in (HEAD, TAIL)):
+            return
+        if head:
+            # Same conservative opposite-input exclusion as native move_head.
+            run_motor_async(HEAD, TAIL, speed_percent=80, duration=0.35)
+        elif tail:
+            move_tail(duration=0.12)
+
+
 def move_tail_async(duration=0.3):
     with _motor_lock:
         epoch = _motor_epoch

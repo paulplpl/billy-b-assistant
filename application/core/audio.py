@@ -35,6 +35,7 @@ from .movements import (
 )
 from .playback_queue import PlaybackError as PlaybackError
 from .playback_queue import PlaybackQueue
+from .uame import MotionSession, enabled as mixed_motion_enabled
 
 
 # === Audio Device Globals ===
@@ -375,7 +376,7 @@ def voice_band(mono):
     return np.clip(filtered, -32768, 32767).astype(np.int16)
 
 
-def render_external_pcm(stream, mono, canceller):
+def render_external_pcm(stream, mono, canceller, motion=None):
     """Render 48 kHz external PCM with Billy's AEC reference and mouth driver.
 
     The isolated Bluetooth prototype owns the physical output stream. Keep this
@@ -389,7 +390,14 @@ def render_external_pcm(stream, mono, canceller):
     canceller.feed_render(mono, 48000)
     # CHUNK_MS, not the 20 ms frame length, so flap duration can reach the
     # same ceiling as the song path instead of being clamped shorter.
-    flap_from_pcm_chunk(voice_band(mono), sample_rate=48000, chunk_ms=CHUNK_MS)
+    if motion is None:
+        flap_from_pcm_chunk(voice_band(mono), sample_rate=48000, chunk_ms=CHUNK_MS)
+    else:
+        def animate(frame):
+            flap_from_pcm_chunk(frame.voice, sample_rate=48000, chunk_ms=CHUNK_MS)
+            movements.request_music_accent(head=frame.head, tail=frame.tail)
+        if not motion.dispatch(mono, animate):
+            return
     started = time.monotonic()
     stream.write(stereo)
     canceller.mark_render_written(len(mono), 48000, write_started_at=started)
@@ -526,15 +534,40 @@ def playback_worker(chunk_ms):
                             stream.write(_resample_24k_mono_to_48k_stereo(mono))
                             playback_queue.mark_progress()
 
+                        elif mode == "mixed_song":
+                            pcm, motion, generation = item[1:]
+                            if not is_current_song_generation(generation):
+                                continue
+                            mono = np.frombuffer(pcm, dtype=np.int16)
+                            def animate(frame):
+                                voice = frame.voice
+                                position = now - song_start_time
+                                if any(start <= position < start + duration
+                                       for start, duration in mouth_mute_windows):
+                                    voice = np.zeros_like(voice)
+                                flap_from_pcm_chunk(voice, threshold=song_mouth_threshold,
+                                                    chunk_ms=chunk_ms,
+                                                    articulation_override=song_mouth_articulation)
+                                # Explicit scripted motions take precedence.
+                                if not head_move_active and head_move_queue.empty() and tail_move_queue.empty():
+                                    movements.request_music_accent(head=frame.head, tail=frame.tail)
+                            if motion.dispatch(mono, animate):
+                                stream.write(_resample_24k_mono_to_48k_stereo(mono))
+                                playback_queue.mark_progress()
+
                         elif mode == "bluetooth":
                             # 48 kHz mono already, and carrying its own canceller:
                             # the module-level one is built from AEC_ENABLED, which
                             # governs the AI path and is off by default, while a
                             # call needs cancellation either way.
                             chunk, canceller = item[1], item[2]
-                            render_external_pcm(
-                                stream, np.frombuffer(chunk, dtype=np.int16), canceller
-                            )
+                            if len(item) > 3:
+                                render_external_pcm(stream, np.frombuffer(chunk, dtype=np.int16),
+                                                    canceller, item[3])
+                            else:
+                                render_external_pcm(
+                                    stream, np.frombuffer(chunk, dtype=np.int16), canceller
+                                )
                             playback_queue.mark_progress()
 
                         elif mode == "tts":
@@ -988,9 +1021,11 @@ async def play_song(song_name, interrupt_event=None):
     # Vocals is the only required stem, so a bare quote/line (no separate
     # full mix) can just be a vocals.wav. If full.wav exists, it always wins
     # as the main audio - vocals stays purely a mouth-flap driver in that case.
-    if not has_vocals:
+    mixed_only = not has_vocals and has_full and mixed_motion_enabled()
+    if not has_vocals and not mixed_only:
         logger.error(f"Song '{song_name}' has no vocals stem (required to play)")
         return
+    mixed_session = MotionSession(24000) if mixed_only else None
 
     song_manager.set_last_song(actual_song_name)
 
@@ -1162,7 +1197,7 @@ async def play_song(song_name, interrupt_event=None):
     mqtt_publish("billy/state", "playing_song")
     logger.info(
         f"\n🎧 Playing {song_name}"
-        + (" (vocals-only)" if not has_full else "")
+        + (" (mixed-only)" if mixed_only else (" (vocals-only)" if not has_full else ""))
         + (
             " with mouth (vocals) flaps"
             + (
@@ -1179,13 +1214,15 @@ async def play_song(song_name, interrupt_event=None):
     try:
         with contextlib.ExitStack() as stack:
             wf_main = stack.enter_context(wave.open(MAIN_AUDIO, 'rb'))
-            wf_vocals = stack.enter_context(wave.open(VOCALS_AUDIO, 'rb'))
+            wf_vocals = (
+                stack.enter_context(wave.open(VOCALS_AUDIO, 'rb')) if has_vocals else None
+            )
             wf_drums = (
                 stack.enter_context(wave.open(DRUMS_AUDIO, 'rb')) if has_drums else None
             )
 
             rate_main = wf_main.getframerate()
-            rate_vocals = wf_vocals.getframerate()
+            rate_vocals = wf_vocals.getframerate() if wf_vocals else rate_main
 
             chunk_size_main = int(rate_main * CHUNK_MS / 1000)
             chunk_size_vocals = int(rate_vocals * CHUNK_MS / 1000)
@@ -1206,7 +1243,7 @@ async def play_song(song_name, interrupt_event=None):
                     break
 
                 frames_main = wf_main.readframes(chunk_size_main)
-                frames_vocals = wf_vocals.readframes(chunk_size_vocals)
+                frames_vocals = wf_vocals.readframes(chunk_size_vocals) if wf_vocals else b''
                 frames_drums = (
                     wf_drums.readframes(chunk_size_drums) if wf_drums else b""
                 )
@@ -1224,6 +1261,12 @@ async def play_song(song_name, interrupt_event=None):
                 samples_main = np.clip(samples_main * GAIN, -32768, 32767).astype(
                     np.int16
                 )
+
+                # Mixed-only playback is analyzed by the consumer, not the producer.
+                if mixed_only:
+                    audio.playback_queue.put(("mixed_song", samples_main.tobytes(),
+                                              mixed_session, my_generation))
+                    continue
 
                 # --- Vocals (for mouth flap)
                 samples_vocals = np.frombuffer(frames_vocals, dtype=np.int16)
@@ -1299,6 +1342,8 @@ async def play_song(song_name, interrupt_event=None):
         # would yank the *new* song's active head/tail move mid-motion, and the
         # state publishes/song_mode flag would clobber what the new song has
         # already set for itself (see begin_song_generation()'s comment).
+        if mixed_session is not None:
+            mixed_session.close()
         if is_current_song_generation(my_generation):
             audio.song_mode = False
             stop_all_motors()

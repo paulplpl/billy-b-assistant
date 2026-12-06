@@ -61,6 +61,7 @@ BOOLEANS = set([
     'SHOW_TOOLTIPS',
     'MOCKFISH',
     'WEB_SEARCH_ENABLED',
+    'MIXED_AUDIO_VISUALIZER_ENABLED',
 ])
 ENUMS = {
     'UPDATE_CHANNEL': {'stable', 'rc', 'beta'},
