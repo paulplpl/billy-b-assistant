@@ -82,8 +82,8 @@ steps, as specified in CI_CD.md. No activation is implied by preparation.
 Basic ALSA playback/capture passed in the owner-reported USB bench test;
 see [ALSA acceptance](ALSA_ACCEPTANCE.md) for the repeatable operator test
 and mixer calibration. Native audio and initial speech detection have now been demonstrated in
-foreground testing. Full conversation lifecycle and Bluetooth acceptance
-remain pending. First test on a bench with safe motor supply isolation
+foreground testing. B04 native conversation lifecycle passed with AEC off;
+AEC and Bluetooth acceptance remain pending. First test on a bench with safe motor supply isolation
 or explicit motor disable (MOTORS_ENABLED=false); preserve actual device
 configuration. Verify GPIO mapping and OS pin ownership before enabling
 motors. Preferred even-header configuration is physical 4/6 power/ground,
@@ -116,8 +116,14 @@ later documentation-only commit with physical execution of that commit.
 B01 foreground web/core startup passed (systemd and managed install pending).
 B02 button worked; full motor wiring/pinmux verification remains pending.
 B03 native USB input/output and wake-up sound passed; coexistence pending.
-B04 initial speech detection passed after per-device silence threshold 500;
-complete multi-turn, interruption, end, timeout and restart checks next.
+B04 PASS (7/7, owner-reported, AEC disabled, silence threshold 500):
+button starts from standby; intelligible answer; at least three consecutive
+turns; button interrupts speaking; subsequent press ends conversation;
+silence timeout returns to standby; new conversation starts after timeout.
+B04.1 AEC validation next: enable only AEC_ENABLED, keep gain and threshold
+unchanged; verify speech recognition, suppression of self-triggering,
+spoken barge-in, physical interruption, multi-turn, and timeout/recovery.
+Record actual outcome before proceeding to B05. No AEC pass claimed yet.
 B05 onward not yet confirmed. See ALSA_ACCEPTANCE.md for calibration evidence.
 Keep motors disabled and do not change global speech threshold defaults.
 
