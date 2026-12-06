@@ -90,3 +90,28 @@ physical qualification. Revisit after standalone playback/arbitration works.
 
 This document records accepted policy, not implemented behavior. No code,
 device settings, release or deployment changed by this documentation commit.
+
+## Owner clarification — physical button priority
+
+The phone call has first priority; the physical button has second priority.
+A single valid button press during any music (BT, Sendspin, standalone local)
+must immediately revoke the music's local output/motion permission and initiate
+AI activation, without waiting for a remote pause acknowledgement or a double
+press timer. Retain one eligible suspended music record for resumption under
+ARB-08. Actual audible cutoff is bounded by in-flight audio/device buffering;
+measure it. This supersedes the previously unresolved media button gesture.
+Do not change native button behavior for an active or ringing call (answer
+or hang up), or normal AI session controls. Preserve debounce/release gating.
+
+Upstream source follow-up: controls.py:58–70 checks ringing before AI or media
+button handling; watcher.py:233–280 stops the active AI session when the call
+route takes over and rearms idle wake-word capture on exit. ringer.py:105–139
+suppresses Billy's local ringtone when AI or Bluetooth owns audio. The
+BLUETOOTH_RINGTONE=phone option can take over during ringing; with the default
+billy setting the watcher waits for the answered call. Keep the native call
+path as the reference. Proposed detailed policy: terminate (not automatically
+recreate) AI on answered-call takeover, preserve any previously eligible
+suspended music record, and restore it after call ends; otherwise return to
+idle. This AI/call recovery detail is subject to owner confirmation.
+
+Documentation only; arbitration implementation and device testing pending.
