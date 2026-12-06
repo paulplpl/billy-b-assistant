@@ -128,10 +128,14 @@ independent post-AEC voice plus provider VAD agreement and playback stop,
 then mic closure and standby after five-second timeout. One empty audio
 buffer warning and a turn without assistant speech were observed; listening
 and timeout recovered. Monitor recurrence; no defect established.
-B05 PARTIAL (owner-reported): bundle import, library visibility, full mix,
-physical stop and AI after playback passed for Fishsticks. Vocals-only,
-volume and natural completion not tested. Other songs not reliably playable.
-See B05 defect register below. B06 onward not yet confirmed.
+B05 CONDITIONALLY CLOSED (owner decision): bundle import, library visibility,
+full mix, physical stop and AI after playback passed for Fishsticks. Owner
+reported improvement in song recognition/playback after updating legacy
+metadata and restarting. Vocals-only, volume and natural completion remain
+unconfirmed. D-B05-001 fix e6eb23e71e3e1f7b263e5200051845c21ae9e1f9 passed
+regression CI 47697437924; on-device retest of the patched commit is not
+confirmed. D-B05-002 monitor; D-B05-003 accepted as-is. Proceed to B06
+without declaring full local-song qualification.
 See ALSA_ACCEPTANCE.md for calibration evidence.
 Keep motors disabled and do not change global speech threshold defaults.
 
@@ -173,11 +177,21 @@ Keep motors disabled and do not change global speech threshold defaults.
   user turn. Do not globally relax AEC or silence threshold without evidence.
   This is AI speech overlap, not wake-word detection during music.
 
-Retest with motors disabled, AEC enabled, existing device calibration,
-and UAME off. Inspect local metadata and WAV headers read-only; no private
-song assets or transcripts in Git. Separate direct playback validation
-from AI selection, and retest all eight B05 acceptance items. Do not
-declare B05 complete or use this result as evidence of Bluetooth readiness.
+Retain remaining B05 cases for regression with motors disabled, AEC enabled,
+existing device calibration and UAME off. Conditional closure permits B06
+but is not evidence of full local-song or Bluetooth qualification.
+
+### OI-B05-004 — slow songs / server-side extractor (deferred)
+
+Owner reports problems with very slow songs and suspects the separate
+song extractor developed in spring 2026. Exact symptom (tempo estimate,
+playback speed or animation timing), extractor version and prior workaround
+are not yet established. Investigate in a separate workstream: compare source
+and exported audio duration/sample rate; verify actual tempo against exported
+metadata, including half/double-tempo ambiguity; verify aligned stems and
+animation timing. Do not impose a tempo floor or change the device audio
+pipeline based on this hypothesis. Keep prepared audio and extractor source
+outside this deployment increment. No private songs or recordings in Git.
 
 ### B11.1 — unplanned configuration recovery test (PASS for observed case)
 
