@@ -21,3 +21,9 @@ SOURCES
 apt-get update -qq
 python -c 'import json; m=json.load(open("dependencies/system-packages.json")); print("\n".join(sorted(set(m["build"] + m["runtime"] + m["bluetooth"]))))' > /tmp/billy-system-packages
 DEBIAN_FRONTEND=noninteractive xargs apt-get install -qq --yes --no-install-recommends < /tmp/billy-system-packages
+# The owner-approved headless baseline must not acquire the FFmpeg CLI
+# transitively. This check runs only in the disposable installation container.
+if command -v ffmpeg >/dev/null 2>&1; then
+    echo 'Unexpected FFmpeg executable in the headless dependency plan' >&2
+    exit 1
+fi

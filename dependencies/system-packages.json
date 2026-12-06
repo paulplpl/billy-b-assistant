@@ -4,7 +4,7 @@
     {"distribution": "bookworm", "architecture": "arm64", "python": "3.11"},
     {"distribution": "trixie", "architecture": "arm64", "python": "3.13"}
   ],
-  "runtime": ["python3", "python3-venv", "libportaudio2", "ffmpeg", "liblgpio1"],
+  "runtime": ["python3", "python3-venv", "libportaudio2", "liblgpio1"],
   "bluetooth": ["bluez", "pipewire", "pipewire-bin", "wireplumber", "libspa-0.2-bluetooth", "dbus-user-session"],
   "onboarding": ["network-manager", "iw"],
   "onboarding_modes": {

@@ -17,8 +17,11 @@ MQTT consumer, device-local scripts and actual old ALSA config are not
 available in the repository review; do not assume they have been retired.
 Do not install MPC/MPD on a clean canary. Do not purge existing services,
 remove snd_aloop or overwrite ~/.asoundrc or /etc/asound.conf before backup
-and successful acceptance. Native ALSA/PortAudio, FFmpeg and Bluetooth
-BlueZ/PipeWire/WirePlumber remain. ALSA utilities may be useful diagnostically.
+and successful acceptance. Native ALSA/PortAudio and Bluetooth BlueZ/PipeWire/WirePlumber remain.
+ALSA utilities may be useful diagnostically. FFmpeg is optional: prepare
+songs on the server for now; see docs/FFMPEG_OFFLOAD.md. Do not require
+FFmpeg on the Pi. USB webcam capture needs an optional local executable.
+Do not purge an existing converter as part of a managed update.
 
 ## CP-01A — prepare a canary, no activation
 

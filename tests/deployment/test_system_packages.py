@@ -847,3 +847,10 @@ def test_explicit_fish_wins_over_an_installed_device(env):
     (env.root / '.env').write_text('BILLY_DEVICE=fish\n')
     assert packages.configured_device(env.root) == 'fish'
     assert packages.device_component(env.source, env.root) is None
+
+
+def test_ffmpeg_not_required_for_headless_baseline():
+    manifest = packages.load_manifest(Path(__file__).resolve().parents[2])
+    for machine in manifest["platforms"]:
+        for mode in ("legacy", "unified"):
+            assert "ffmpeg" not in packages.requirements(manifest, machine, mode=mode)

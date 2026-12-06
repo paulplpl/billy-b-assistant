@@ -86,3 +86,11 @@ Owner clarification: Python 3.11 backward compatibility is not required. Python 
 
 ## ADR-016 — Audio source arbitration (accepted)
 Preserve upstream AI, telephone, local-song, wake-word, AEC, button and recovery lifecycles. Extend existing external-audio ownership only as needed for standalone Sendspin. BT media and Sendspin have equal priority: latest valid new playback request wins, not connection, reconnection or PCM arrival. Preserve native telephone priority and BT gestures; Sendspin mirrors single-press pause/resume (350 ms double-tap window) and double-press exit to AI standby. Local songs retain native single-press stop. No automatic AI activation on external media exit or new generic recovery stack. One renderer, generation-safe handoff and native motor scheduler. Multiroom and OI-C05-001 deferred; no additional HA integration. See docs/ADR-016_AUDIO_ARBITRATION.md.
+
+## Deployment refinement — optional FFmpeg (owner approved)
+For now prepare/normalize audio on the server and upload native playback-ready
+WAV files or song ZIP bundles. FFmpeg is not required on Billy devices; retain
+upstream optional local conversion and USB webcam code. No mandatory server
+RPC or camera dependency. Upstream issue #72 remains open: stereo averaging
+can cancel out-of-phase content. See docs/FFMPEG_OFFLOAD.md. Do not automatically
+purge existing device packages. Revisit optional local conversion if needed.

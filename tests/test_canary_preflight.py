@@ -47,3 +47,13 @@ def test_wrong_arch_and_root_block():
     kwargs = inputs()
     kwargs.update(machine="x86_64", uid=0)
     assert not preflight.assess(**kwargs)["ready_for_preparation"]
+
+
+def test_ffmpeg_absence_is_not_a_preparation_blocker():
+    kwargs = inputs()
+    kwargs["commands"]["ffmpeg"] = False
+    result = preflight.assess(**kwargs)
+    assert result["ready_for_preparation"]
+    check = next(row for row in result["checks"] if row["check"] == "optional:ffmpeg")
+    assert check["status"] == "PASS"
+    assert "prepare audio on server" in check["detail"]

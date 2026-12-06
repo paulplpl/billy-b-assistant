@@ -253,8 +253,10 @@ Install required system packages:
 
 ```bash
 sudo apt update
-sudo apt install -y python3 python3-venv python3-pip libportaudio2 ffmpeg liblgpio-dev liblgpio1 swig
+sudo apt install -y python3 python3-venv python3-pip libportaudio2 liblgpio-dev liblgpio1 swig
 ```
+
+FFmpeg is optional in this fork. Prepare songs on a server as described in [FFmpeg offload](docs/FFMPEG_OFFLOAD.md). Install FFmpeg separately only if local non-standard audio conversion or USB webcam capture is needed.
 
 Create Python virtual environment:
 

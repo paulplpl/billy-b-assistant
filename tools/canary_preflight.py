@@ -15,7 +15,8 @@ import sys
 from pathlib import Path
 
 REQUIRED_FREE_BYTES = 3 * 1024**3
-REQUIRED_COMMANDS = ("git", "ffmpeg", "dpkg-query")
+REQUIRED_COMMANDS = ("git", "dpkg-query")
+OPTIONAL_COMMANDS = ("ffmpeg",)
 BT_COMMANDS = ("bluetoothctl", "pw-cat", "pw-dump", "wireplumber")
 LEGACY_PACKAGES = ("mpc", "mpd", "alsa-utils")
 
@@ -60,6 +61,9 @@ def assess(*, system, machine, codename, python, free_bytes, uid,
     for command in REQUIRED_COMMANDS + (BT_COMMANDS if bluetooth else ()):
         add(f"command:{command}", bool(commands.get(command)),
             "available" if commands.get(command) else "missing from PATH")
+    add("optional:ffmpeg", True,
+        "available for local conversion/USB webcam" if commands.get("ffmpeg")
+        else "not installed; prepare audio on server; USB webcam unavailable")
     for name in ("mpc", "mpd"):
         present = legacy.get(name)
         add(f"legacy:{name}", present is False,
@@ -94,7 +98,7 @@ def main():
         free_bytes=shutil.disk_usage(args.root).free,
         uid=os.getuid() if hasattr(os, "getuid") else 0,
         commands={name: shutil.which(name) is not None
-                  for name in REQUIRED_COMMANDS + BT_COMMANDS},
+                  for name in REQUIRED_COMMANDS + BT_COMMANDS + OPTIONAL_COMMANDS},
         bluetooth=args.bluetooth,
         legacy={name: installed(name) for name in LEGACY_PACKAGES},
         loopback=loopback,
