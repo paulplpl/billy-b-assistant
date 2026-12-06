@@ -8,6 +8,8 @@ import math
 import re
 
 from .configuration import ConfigError
+from .gpio_layout import GPIO_KEYS, resolve_gpio
+from .paths import default_device
 
 
 INTEGERS = {
@@ -78,6 +80,7 @@ ENVIRONMENT_KEYS = (
     | set(FLOATS)
     | BOOLEANS
     | set(ENUMS)
+    | GPIO_KEYS
     | {'OPENAI_API_KEY', 'XAI_API_KEY', 'MIC_PREFERENCE', 'SPEAKER_PREFERENCE'}
 )
 
@@ -113,3 +116,7 @@ def validate_values(values, lines):
                 raise ValueError
         except (TypeError, ValueError, OverflowError):
             raise ConfigError(f'Invalid value for {label}') from None
+    try:
+        resolve_gpio(values, default_device=default_device())
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ConfigError(str(exc)) from None

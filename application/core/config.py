@@ -8,6 +8,7 @@ import re
 from dotenv import load_dotenv
 
 from billy_runtime.paths import INSTALL_ROOT, default_device
+from billy_runtime.gpio_layout import resolve_gpio
 from billy_runtime.release_policy import update_channel
 
 from .persona import (
@@ -336,7 +337,8 @@ SERVER_VAD_PARAMS = {
 }
 
 # === GPIO Config ===
-BUTTON_PIN = 27 if BILLY_PINS == "legacy" else 24  # legacy=pin 13, new=pin 18
+GPIO_LAYOUT = resolve_gpio(os.environ, default_device=BILLY_DEVICE)
+BUTTON_PIN = GPIO_LAYOUT.button
 STATUS_LED_BACKEND = os.getenv("STATUS_LED_BACKEND", "auto").strip().lower()
 STATUS_LED_PIN = int(os.getenv("STATUS_LED_PIN", "18"))
 STATUS_LED_COUNT = max(1, int(os.getenv("STATUS_LED_COUNT", "1")))

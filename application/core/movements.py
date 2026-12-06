@@ -19,6 +19,7 @@ from .config import (
     is_classic_billy,
 )
 from .logger import logger
+from billy_runtime.gpio_layout import resolve_gpio
 
 
 try:
@@ -74,35 +75,22 @@ if MOCKFISH or not lgpio_available or not MOTORS_ENABLED:
 USE_THIRD_MOTOR = is_classic_billy()
 logger.info(f"Using third motor: {USE_THIRD_MOTOR} | Pin profile: {BILLY_PINS}", "⚙️")
 
+# Pin mapping is resolved before opening the GPIO chip. The fallback supports
+# isolated upstream tests using a deliberately minimal mocked config module.
+_layout = getattr(_config, "GPIO_LAYOUT", None)
+if _layout is None:
+    _layout = resolve_gpio({
+        "BILLY_PINS": BILLY_PINS,
+        "BILLY_MODEL": "classic" if USE_THIRD_MOTOR else "modern",
+        "MOTORS_ENABLED": "true" if MOTORS_ENABLED else "false",
+    })
+HEAD, MOUTH, TAIL = _layout.head, _layout.mouth, _layout.tail
+GND_1, GND_2, GND_3 = _layout.mate1, _layout.mate2, _layout.mate3
+
 # === GPIO Setup ===
 h = lgpio.gpiochip_open(0)
 FREQ = 10000  # PWM frequency
 _gpio_active = True  # Flag to track if GPIO handle is still valid
-
-# -------------------------------------------------------------------
-# Pin mapping by profile
-# -------------------------------------------------------------------
-# We normalize to three "drive" pins (MOUTH, HEAD, TAIL) and up to three
-# "mates" that must be held LOW for legacy wiring (GND_1..GND_3).
-MOUTH = GND_1 = HEAD = TAIL = GND_2 = GND_3 = None
-
-if BILLY_PINS == "legacy":
-    # Original wiring (backwards compatible)
-    # Controller 1: IN1=HEAD, IN2=TAIL (2-motor legacy) | IN3=MOUTH, IN4=GND_1
-    MOUTH = 12
-    HEAD = 13
-    TAIL = 6
-    GND_1 = 5
-    if USE_THIRD_MOTOR:
-        # Classic Billy (3 motors): dedicated tail bridge on second driver
-        TAIL = 19  # second driver IN1 (PWM)
-        GND_2 = 6  # head mate (keep LOW)
-        GND_3 = 26  # tail mate (keep LOW)
-else:
-    # NEW quiet wiring (mates are tied to GND in hardware)
-    HEAD = 22  # pin 15
-    MOUTH = 17  # pin 11
-    TAIL = 27  # pin 13
 
 # Collect all pins we actually use
 motor_pins = [p for p in (MOUTH, HEAD, TAIL, GND_1, GND_2, GND_3) if p is not None]
