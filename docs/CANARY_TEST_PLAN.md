@@ -63,7 +63,10 @@ bootstrap procedures still need physical verification.
 
 ## CP-01B — controlled baseline hardware acceptance
 
-Not executed here. First test on a bench with safe motor supply isolation
+Basic ALSA playback/capture passed in the owner-reported USB bench test;
+see [ALSA acceptance](ALSA_ACCEPTANCE.md) for the repeatable operator test
+and mixer calibration. Native application and Bluetooth acceptance remain
+pending. First test on a bench with safe motor supply isolation
 or explicit motor disable (MOTORS_ENABLED=false); preserve actual device
 configuration. Verify GPIO mapping and OS pin ownership before enabling
 motors. Preferred even-header configuration is physical 4/6 power/ground,
@@ -85,6 +88,9 @@ Test only one connected BT device. Start at low volume.
 | B09 mixed-only WAV | Opt-in full.wav stereo signed 16-bit 24 or 48 kHz, metadata.ini with [SONG] and positive bpm; play/stop and disable behavior |
 | B10 source teardown | Repeated BT start/stop and switch to AI; no stale PCM/motor commands |
 | B11 restart/recovery | Configuration retained; known-good SD card or approved rollback restores service |
+
+Run the manual ALSA script before application-level B03; do not count
+its success as completing B03 until native PortAudio and coexistence pass.
 
 Record PASS/FAIL/NOT RUN, exact commit, OS/Python, hardware variant,
 and relevant sanitized diagnostics. Do not assert hardware PASS from CI.
