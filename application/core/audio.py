@@ -4,6 +4,7 @@ import asyncio
 import base64
 import glob
 import json
+import math
 import os
 import random
 import re
@@ -976,6 +977,117 @@ def reset_for_new_song():
     drums_peak_time = 0
 
 
+def _load_song_playback_metadata(song_dir):
+    """Load metadata from metadata.ini or fallback to metadata.txt"""
+    import configparser
+
+    metadata = {
+        "bpm": 120.0,
+        "head_moves": [],
+        "tail_moves": [],
+        "mouth_mutes": [],
+        "mouth_threshold": 1500,
+        "tail_threshold": 1500,
+        "gain": 1.0,
+        "compensate_tail": 0.0,
+        "half_tempo_tail_flap": False,
+        "mouth_articulation": None,
+        "led_color": "",
+    }
+
+    def validated():
+        bpm = metadata["bpm"]
+        if not math.isfinite(bpm) or bpm <= 0:
+            raise ValueError("Song BPM must be finite and positive")
+        return metadata
+
+    # Try new metadata.ini format first
+    metadata_ini = os.path.join(song_dir, "metadata.ini")
+    if os.path.exists(metadata_ini):
+        config = configparser.ConfigParser()
+        config.read(metadata_ini)
+
+        if config.has_section('SONG'):
+            metadata['bpm'] = config.getfloat('SONG', 'bpm', fallback=120.0)
+            metadata['gain'] = config.getfloat('SONG', 'gain', fallback=1.0)
+            metadata['mouth_threshold'] = config.getfloat(
+                'SONG', 'mouth_threshold', fallback=1500.0
+            )
+            metadata['tail_threshold'] = config.getfloat(
+                'SONG', 'tail_threshold', fallback=1500.0
+            )
+            metadata['compensate_tail'] = config.getfloat(
+                'SONG', 'compensate_tail', fallback=0.0
+            )
+            metadata['half_tempo_tail_flap'] = config.getboolean(
+                'SONG', 'half_tempo_tail_flap', fallback=False
+            )
+
+            articulation_str = config.get(
+                'SONG', 'mouth_articulation', fallback=''
+            ).strip()
+            if articulation_str:
+                metadata['mouth_articulation'] = max(
+                    0.0, min(10.0, float(articulation_str))
+                )
+
+            metadata['led_color'] = config.get(
+                'SONG', 'led_color', fallback=''
+            ).strip()
+
+            head_moves_str = config.get('SONG', 'head_moves', fallback='')
+            if head_moves_str:
+                metadata['head_moves'] = [
+                    (float(v.split(':')[0]), float(v.split(':')[1]))
+                    for v in head_moves_str.split(',')
+                    if ':' in v
+                ]
+
+            tail_moves_str = config.get('SONG', 'tail_moves', fallback='')
+            if tail_moves_str:
+                metadata['tail_moves'] = [
+                    (float(v.split(':')[0]), float(v.split(':')[1]))
+                    for v in tail_moves_str.split(',')
+                    if ':' in v
+                ]
+
+            mouth_mutes_str = config.get('SONG', 'mouth_mutes', fallback='')
+            if mouth_mutes_str:
+                metadata['mouth_mutes'] = [
+                    (float(v.split(':')[0]), float(v.split(':')[1]))
+                    for v in mouth_mutes_str.split(',')
+                    if ':' in v
+                ]
+        return validated()
+
+    # Fallback to old metadata.txt format
+    metadata_txt = os.path.join(song_dir, "metadata.txt")
+    if not os.path.exists(metadata_txt):
+        logger.warning(f"No metadata found at {song_dir}")
+        return validated()
+
+    with open(metadata_txt) as f:
+        for line in f:
+            if '=' in line:
+                key, value = line.strip().split('=', 1)
+                if key == "head_moves":
+                    metadata[key] = [
+                        (float(v.split(':')[0]), float(v.split(':')[1]))
+                        for v in value.split(',')
+                    ]
+                elif key in (
+                    "bpm",
+                    "mouth_threshold",
+                    "tail_threshold",
+                    "gain",
+                    "compensate_tail",
+                ):
+                    metadata[key] = float(value.strip())
+                elif key == "half_tempo_tail_flap":
+                    metadata[key] = value.strip().lower() == "true"
+    return validated()
+
+
 async def play_song(song_name, interrupt_event=None):
     """Play a full Billy song: main audio, vocals for mouth, drums for tail.
     Args:
@@ -989,9 +1101,6 @@ async def play_song(song_name, interrupt_event=None):
     from core.mqtt import mqtt_publish
     from core.song_manager import song_manager
     from core.status_led import status_led
-
-    my_generation = begin_song_generation()
-    reset_for_new_song()
 
     # Only songs actually copied to custom_songs are playable. Examples are a
     # template gallery, not a live song - otherwise there'd be no way to
@@ -1038,117 +1147,9 @@ async def play_song(song_name, interrupt_event=None):
     if not has_vocals and not mixed_only:
         logger.error(f"Song '{song_name}' has no vocals stem (required to play)")
         return
-    mixed_session = MotionSession(24000) if mixed_only else None
-
-    song_manager.set_last_song(actual_song_name)
-
     VOCALS_AUDIO = os.path.join(SONG_DIR, "vocals.wav")
     MAIN_AUDIO = os.path.join(SONG_DIR, "full.wav") if has_full else VOCALS_AUDIO
     DRUMS_AUDIO = os.path.join(SONG_DIR, "drums.wav")
-
-    def load_metadata(song_dir):
-        """Load metadata from metadata.ini or fallback to metadata.txt"""
-        import configparser
-
-        metadata = {
-            "bpm": None,
-            "head_moves": [],
-            "tail_moves": [],
-            "mouth_mutes": [],
-            "mouth_threshold": 1500,
-            "tail_threshold": 1500,
-            "gain": 1.0,
-            "compensate_tail": 0.0,
-            "half_tempo_tail_flap": False,
-            "mouth_articulation": None,
-            "led_color": "",
-        }
-
-        # Try new metadata.ini format first
-        metadata_ini = os.path.join(song_dir, "metadata.ini")
-        if os.path.exists(metadata_ini):
-            config = configparser.ConfigParser()
-            config.read(metadata_ini)
-
-            if config.has_section('SONG'):
-                metadata['bpm'] = config.getfloat('SONG', 'bpm', fallback=120.0)
-                metadata['gain'] = config.getfloat('SONG', 'gain', fallback=1.0)
-                metadata['mouth_threshold'] = config.getfloat(
-                    'SONG', 'mouth_threshold', fallback=1500.0
-                )
-                metadata['tail_threshold'] = config.getfloat(
-                    'SONG', 'tail_threshold', fallback=1500.0
-                )
-                metadata['compensate_tail'] = config.getfloat(
-                    'SONG', 'compensate_tail', fallback=0.0
-                )
-                metadata['half_tempo_tail_flap'] = config.getboolean(
-                    'SONG', 'half_tempo_tail_flap', fallback=False
-                )
-
-                articulation_str = config.get(
-                    'SONG', 'mouth_articulation', fallback=''
-                ).strip()
-                if articulation_str:
-                    metadata['mouth_articulation'] = max(
-                        0.0, min(10.0, float(articulation_str))
-                    )
-
-                metadata['led_color'] = config.get(
-                    'SONG', 'led_color', fallback=''
-                ).strip()
-
-                head_moves_str = config.get('SONG', 'head_moves', fallback='')
-                if head_moves_str:
-                    metadata['head_moves'] = [
-                        (float(v.split(':')[0]), float(v.split(':')[1]))
-                        for v in head_moves_str.split(',')
-                        if ':' in v
-                    ]
-
-                tail_moves_str = config.get('SONG', 'tail_moves', fallback='')
-                if tail_moves_str:
-                    metadata['tail_moves'] = [
-                        (float(v.split(':')[0]), float(v.split(':')[1]))
-                        for v in tail_moves_str.split(',')
-                        if ':' in v
-                    ]
-
-                mouth_mutes_str = config.get('SONG', 'mouth_mutes', fallback='')
-                if mouth_mutes_str:
-                    metadata['mouth_mutes'] = [
-                        (float(v.split(':')[0]), float(v.split(':')[1]))
-                        for v in mouth_mutes_str.split(',')
-                        if ':' in v
-                    ]
-            return metadata
-
-        # Fallback to old metadata.txt format
-        metadata_txt = os.path.join(song_dir, "metadata.txt")
-        if not os.path.exists(metadata_txt):
-            logger.warning(f"No metadata found at {song_dir}")
-            return metadata
-
-        with open(metadata_txt) as f:
-            for line in f:
-                if '=' in line:
-                    key, value = line.strip().split('=', 1)
-                    if key == "head_moves":
-                        metadata[key] = [
-                            (float(v.split(':')[0]), float(v.split(':')[1]))
-                            for v in value.split(',')
-                        ]
-                    elif key in (
-                        "bpm",
-                        "mouth_threshold",
-                        "tail_threshold",
-                        "gain",
-                        "compensate_tail",
-                    ):
-                        metadata[key] = float(value.strip())
-                    elif key == "half_tempo_tail_flap":
-                        metadata[key] = value.strip().lower() == "true"
-        return metadata
 
     # Real audio length - manual head/tail moves must never outlast it. Once
     # the last audio chunk is consumed, nothing else ticks the playback loop
@@ -1168,9 +1169,18 @@ async def play_song(song_name, interrupt_event=None):
         return clamped
 
     # --- Load metadata ---
-    metadata = load_metadata(SONG_DIR)
+    try:
+        metadata = _load_song_playback_metadata(SONG_DIR)
+    except (ValueError, OSError) as exc:
+        logger.error(f"Cannot load song metadata for {actual_song_name}: {exc}")
+        return
+
+    BPM = metadata["bpm"]
+    my_generation = begin_song_generation()
+    reset_for_new_song()
+    mixed_session = MotionSession(24000) if mixed_only else None
+    song_manager.set_last_song(actual_song_name)
     GAIN = metadata.get("gain", 1.0)
-    BPM = metadata.get("bpm", 120)
     mouth_threshold = metadata.get("mouth_threshold", 1500)
     tail_threshold = metadata.get("tail_threshold", 1500)
     global compensate_tail_beats

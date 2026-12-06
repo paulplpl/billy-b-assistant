@@ -140,8 +140,10 @@ Keep motors disabled and do not change global speech threshold defaults.
 - D-B05-001 (confirmed code defect): playback loader initializes bpm=None
   and returns it when metadata is absent; dict.get('bpm', 120) does not
   replace None, causing division by None. Catalog uses 120 by default.
-  Observed on a custom song. Establish actual on-device metadata condition
-  and reconcile catalog/playback handling, including legacy metadata,
+  Observed on a custom song copied from the older version, for which metadata
+  was optional (owner confirmed). Preserve missing-file compatibility with
+  the catalog default 120 BPM; reject invalid explicit BPM. Reconcile
+  catalog/playback handling, including legacy metadata,
   finite positive BPM, invalid metadata and no motion/queue side effects
   before validation. Do not silently overwrite imported song data.
 - D-B05-002 (observed failure, source-level contributing weaknesses):
@@ -154,13 +156,19 @@ Keep motors disabled and do not change global speech threshold defaults.
   ambiguity handling, reject missing/disabled/unplayable entries and
   validate before ending AI. Verify English and Cyrillic synthetic fixtures,
   missing files, duplicates, disabled entries, examples and legacy data.
-  Actual failing tool arguments and disk metadata still need collection.
+  Owner clarified that the immediate problem is conversational intent routing:
+  the model talks about the song instead of invoking playback. Current
+  instructions have no mandatory trigger phrase. Diagnose with explicit
+  play/sing commands and presence/absence of the play_song invocation
+  log before changing the tool schema. Actual failing tool arguments and
+  disk metadata still need collection.
 - D-B05-003 (observed scenario-dependent AEC limitation): interruption
   during assistant discussion of a song was unreliable. Logs show several
   discarded overlap turns, eventual provider-confirmed playback stop,
   truncation, rejected continuation and stale VAD released after 8.1s.
-  Root cause not established; preserve B04.1 original pass but require
-  extended barge-in regression with long ordinary and song-related replies.
+  Root cause not established; owner elected to retain existing AEC behavior.
+  No AEC algorithm or sensitivity changes in this increment. Preserve B04.1
+  original pass and record extended barge-in regression with long ordinary and song-related replies.
   Compare false interruptions, detection/stop latency and accepted new
   user turn. Do not globally relax AEC or silence threshold without evidence.
   This is AI speech overlap, not wake-word detection during music.
