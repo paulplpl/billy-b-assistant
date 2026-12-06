@@ -83,7 +83,7 @@ Basic ALSA playback/capture passed in the owner-reported USB bench test;
 see [ALSA acceptance](ALSA_ACCEPTANCE.md) for the repeatable operator test
 and mixer calibration. Native audio and initial speech detection have now been demonstrated in
 foreground testing. B04 native conversation lifecycle passed with AEC off;
-AEC and Bluetooth acceptance remain pending. First test on a bench with safe motor supply isolation
+B04.1 AEC acceptance also passed; Bluetooth acceptance remains pending. First test on a bench with safe motor supply isolation
 or explicit motor disable (MOTORS_ENABLED=false); preserve actual device
 configuration. Verify GPIO mapping and OS pin ownership before enabling
 motors. Preferred even-header configuration is physical 4/6 power/ground,
@@ -120,12 +120,32 @@ B04 PASS (7/7, owner-reported, AEC disabled, silence threshold 500):
 button starts from standby; intelligible answer; at least three consecutive
 turns; button interrupts speaking; subsequent press ends conversation;
 silence timeout returns to standby; new conversation starts after timeout.
-B04.1 AEC validation next: enable only AEC_ENABLED, keep gain and threshold
-unchanged; verify speech recognition, suppression of self-triggering,
-spoken barge-in, physical interruption, multi-turn, and timeout/recovery.
-Record actual outcome before proceeding to B05. No AEC pass claimed yet.
+B04.1 PASS (7/7, owner-reported, AEC_ENABLED=true, silence threshold 500):
+normal speech, no self-triggering or self-conversation, spoken and button
+interruption, multi-turn conversation and timeout/recovery. Logs confirm
+WebRTC AEC3 full-duplex barge-in, rejection of an invalid overlap turn,
+independent post-AEC voice plus provider VAD agreement and playback stop,
+then mic closure and standby after five-second timeout. One empty audio
+buffer warning and a turn without assistant speech were observed; listening
+and timeout recovered. Monitor recurrence; no defect established.
+B05 native song playback next. Keep motors and UAME disabled.
 B05 onward not yet confirmed. See ALSA_ACCEPTANCE.md for calibration evidence.
 Keep motors disabled and do not change global speech threshold defaults.
+
+### B11.1 — unplanned configuration recovery test (PASS for observed case)
+
+A duplicate active AEC_ENABLED assignment caused the bootstrap validator to
+reject the configuration before either normal worker started. The supervisor
+preserved the invalid original, served the recovery UI on port 8080 and
+persisted mode=setup, needs_setup=true across reboot. /health returned
+recovery=true, status=recovery; /__runtime_health returned HTTP 404. The
+runtime-error file was absent, while state.json recorded the cause. Fixing
+the configuration and passing the release validator did not clear the setup
+interlock. The operator explicitly cleared the interlock and subsequently
+completed B04.1, demonstrating restored normal operation. Exact approval
+method not confirmed. Retain this evidence without copying private .env or
+quarantine contents. Full software rollback, mixer persistence, known-good
+snapshot promotion and managed-service recovery remain open under B11.
 
 Run the manual ALSA script before application-level B03; do not count
 its success as completing B03 until native PortAudio and coexistence pass.

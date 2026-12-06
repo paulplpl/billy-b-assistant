@@ -71,3 +71,22 @@ calibration; offer operator-run ALSA and native PortAudio acceptance steps.
 Do not automatically reboot, claim motor pins or deploy from CI. Test on
 both hardware variants and validate interrupted provisioning/recovery.
 The actual entry point remains deferred until canary steps are validated.
+
+### Configuration transaction and recovery lessons (canary)
+Use the native configuration.patch_env() for intentional updates of existing
+valid settings; validate full candidate content before any write/restart,
+reject duplicate assignments, preserve comments and unknown keys, and avoid
+appending active duplicates. Use native recovery save/approval mechanisms
+for repaired files rather than manually editing state.json or deleting
+quarantine/backups. Check critical device and credential settings locally
+without exposing values; syntactically valid defaults are not proof of a
+restored device configuration. Approval must be explicit, never automatic
+just because validation passes. Do not approve a configuration with unsafe
+motor settings. Restart foreground or installed services as appropriate.
+Handle an absent state/recovery/runtime-error as normal; inspect state.json
+reason, mode and needs_setup, and distinguish recovery /health from normal
+/__runtime_health. HTTP connectivity alone is insufficient. Verify both
+workers and the applied revision, allow probation to complete, and preserve
+private recovery evidence. Add mocked CI regression and device acceptance
+coverage for this sequence; a physical duplicate-key recovery on the canary
+passed, but deployment script implementation and full rollback are pending.
