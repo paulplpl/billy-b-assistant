@@ -67,3 +67,11 @@ Hardware A requires review of UART on GPIO 14/15 and status LED on GPIO 18. Pres
 6. Validate the second hardware variant before stable field deployment.
 
 Open items: physical button pin verification, OS and disk-space inventory, initial bootstrap from older installations, live provider compatibility, external HA music equivalence and optional visualizer performance. No hardware or application acceptance is claimed by this document.
+
+## Owner disposition after INT-01
+
+- C01-C03: approved per-device GPIO overrides and validation. Preferred compact wiring uses only physical header pins 4, 6, 8, 10, 12, 14, 16 on one even-numbered row. Physical pin 4 = 5 V, 6 = ground for motor driver, 8 = BCM14 mouth, 10 = BCM15 tail, 12 = BCM18 head, 14 = ground for normally open button, 16 = BCM23 button contact. Pin 5 is GPIO3, not ground; the earlier mention of 4/5 is interpreted as 4/6 based on the specified contiguous row. Reference: https://www.raspberrypi.com/documentation/computers/raspberry-pi.html . Existing Hardware A button BCM27 in the earlier table is a historical provisional value, not equivalent to physical pin 16; confirm the installed wiring before switching. Preferred new configuration: MOTOR_HEAD_PIN=18, MOTOR_MOUTH_PIN=14, MOTOR_TAIL_PIN=15, BUTTON_PIN=23 (BCM). Do not change upstream default or existing explicit settings. Check UART, audio/I2S and status LED ownership before using these pins. GPIO signals are 3.3 V; verify driver supply/current and shared ground; never connect 5 V to a GPIO.
+- C04: explicitly defer the historical custom MQTT code and test native upstream capabilities first.
+- C05: retain as a planned opt-in feature for songs that lack decomposed streams, including applicable external audio. Upstream normal decomposed-track playback remains unchanged. Default off; historical FFT code is recoverable from the fork parent; do not start it in the integrated baseline.
+- C06: approved UPDATE_REPOSITORY configuration; authoritative fork for releases and update identity.
+- C07: retain upstream presets now; additional personas will be committed separately.
