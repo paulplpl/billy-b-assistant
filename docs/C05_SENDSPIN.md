@@ -38,6 +38,13 @@ Before activating a real player:
 Do not call this a working network speaker yet. Full standalone stream player is an acceptance gate; multiroom is deferred. These are requirements, not claims from a source commit.
 
 ## Owner-approved arbitration scope (ADR-016)
-Standalone player only initially; defer multiroom/group integration. Retain protocol-required clock handling for single-player playback. Verify actual Music Assistant standalone/group eligibility and avoid group-wide control side effects. Use the common playback ownership policy, suspend wake-word capture during Sendspin music as upstream does for Bluetooth/local music, and permit explicit AI activation with a physical gesture. Resume eligible interrupted music. Native AI/call AEC unchanged. Source-independent AEC for wake-word detection during music is OI-C05-001, deferred. No additional Home Assistant integration.
-
-Final owner clarification: implement only BT-versus-Sendspin peer arbitration (latest valid play request wins). Preserve upstream AI/call/local-song lifecycle and AEC. Keep immediate single-button music cutoff and native phone controls; avoid global arbiter redesign. See ADR-016 final clarification.
+Standalone player only; multiroom deferred. Retain protocol-required clock
+handling. Extend native ownership only for BT versus Sendspin, latest valid
+new playback request wins. Preserve upstream AI, telephone, local-song,
+wake-word, AEC and recovery lifecycle. Mirror native BT button behavior:
+single press toggles pause/resume after the 350 ms double-tap window; double
+press exits media to AI standby, not automatic AI conversation startup.
+Native telephone controls take precedence. No independent global arbiter,
+additional HA integration or generic resume stack. OI-C05-001 remains open.
+Verify MA standalone operation, remote pause/resume, local exit on pause
+failure, stale-frame rejection and unchanged upstream controls.
