@@ -128,9 +128,48 @@ independent post-AEC voice plus provider VAD agreement and playback stop,
 then mic closure and standby after five-second timeout. One empty audio
 buffer warning and a turn without assistant speech were observed; listening
 and timeout recovered. Monitor recurrence; no defect established.
-B05 native song playback next. Keep motors and UAME disabled.
-B05 onward not yet confirmed. See ALSA_ACCEPTANCE.md for calibration evidence.
+B05 PARTIAL (owner-reported): bundle import, library visibility, full mix,
+physical stop and AI after playback passed for Fishsticks. Vocals-only,
+volume and natural completion not tested. Other songs not reliably playable.
+See B05 defect register below. B06 onward not yet confirmed.
+See ALSA_ACCEPTANCE.md for calibration evidence.
 Keep motors disabled and do not change global speech threshold defaults.
+
+### B05 — defect register and retest gate
+
+- D-B05-001 (confirmed code defect): playback loader initializes bpm=None
+  and returns it when metadata is absent; dict.get('bpm', 120) does not
+  replace None, causing division by None. Catalog uses 120 by default.
+  Observed on a custom song. Establish actual on-device metadata condition
+  and reconcile catalog/playback handling, including legacy metadata,
+  finite positive BPM, invalid metadata and no motion/queue side effects
+  before validation. Do not silently overwrite imported song data.
+- D-B05-002 (observed failure, source-level contributing weaknesses):
+  voice selection is unreliable beyond the known working song. Dynamic
+  tool description includes enabled examples, even though playback accepts
+  only custom songs. Free-text argument lacks constrained playable IDs;
+  lookup tries folder then case-insensitive exact title, not keywords.
+  Function handler stops AI before playback checks. Proposed fix: shared
+  playable catalog and deterministic resolution of ID/title/aliases,
+  ambiguity handling, reject missing/disabled/unplayable entries and
+  validate before ending AI. Verify English and Cyrillic synthetic fixtures,
+  missing files, duplicates, disabled entries, examples and legacy data.
+  Actual failing tool arguments and disk metadata still need collection.
+- D-B05-003 (observed scenario-dependent AEC limitation): interruption
+  during assistant discussion of a song was unreliable. Logs show several
+  discarded overlap turns, eventual provider-confirmed playback stop,
+  truncation, rejected continuation and stale VAD released after 8.1s.
+  Root cause not established; preserve B04.1 original pass but require
+  extended barge-in regression with long ordinary and song-related replies.
+  Compare false interruptions, detection/stop latency and accepted new
+  user turn. Do not globally relax AEC or silence threshold without evidence.
+  This is AI speech overlap, not wake-word detection during music.
+
+Retest with motors disabled, AEC enabled, existing device calibration,
+and UAME off. Inspect local metadata and WAV headers read-only; no private
+song assets or transcripts in Git. Separate direct playback validation
+from AI selection, and retest all eight B05 acceptance items. Do not
+declare B05 complete or use this result as evidence of Bluetooth readiness.
 
 ### B11.1 — unplanned configuration recovery test (PASS for observed case)
 
