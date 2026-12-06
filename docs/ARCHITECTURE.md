@@ -1,0 +1,69 @@
+# Architecture baseline and integration scope
+
+Status: agreed direction; implementation and device acceptance pending. Initial upstream target: v2.9.0 family, `47a30169a542b4c8795c81ce7d588a5af4239d85`. The historical fork starts at `26ca76f3c4b627ce3b4311c3de72481d86b66af9`. Retain the original histories and private recovery backups.
+
+## Decisions
+
+| ID | Decision |
+|---|---|
+| ADR-001 | Maintain a single common software baseline across devices. |
+| ADR-002 | Prefer robust upstream functionality; keep custom changes minimal and isolated. |
+| ADR-003 | Preserve optional individual motor and button GPIO overrides in `.env`; keep upstream default profiles. |
+| ADR-004 | Validate active GPIO assignments before hardware initialization. |
+| ADR-005 | Keep external MQTT music control only if native Home Assistant integration cannot provide equivalent behavior. |
+| ADR-006 | Retain the external mixed-audio visualizer as an optional experimental capability; use upstream speech, song and Bluetooth motion paths. |
+| ADR-007 | Maintain a common reusable persona library, with device-specific selection and private local customization. |
+| ADR-008 | Keep configuration, credentials and persistent user data outside release code. |
+| ADR-009 | Reuse upstream managed updater, supervisor, health checks and rollback. |
+| ADR-010 | Make release discovery and download refer to the same authoritative fork. |
+| ADR-011 | Pull-based delivery, release candidates on a canary and stable releases on field devices. |
+| ADR-012 | Home Assistant is optional; only the canary is expected to use the owner's custom integration. No custom fleet dashboard is required. |
+| ADR-013 | Monitor upstream continuously; integrate reviewed stable releases and selected critical fixes through PRs. |
+
+## Functionality disposition
+
+| Feature | Target implementation |
+|---|---|
+| Internet search | Upstream `application/core/web_search.py` and tool integration; enable through native configuration if desired. Retire local `web_lookup`. |
+| News digest / camera vision | Retain upstream code, no custom changes or mandatory configuration. |
+| Speech mouth animation / prepared song motion / Bluetooth playback | Upstream audio and movement engine; do not restore obsolete local motor code. |
+| Individual GPIO overrides | Custom extension, preserving legacy/new wiring semantics and motor mates. |
+| External music commands | Evaluate native `smart_home_command` with owner automations first; retain compatible structured MQTT interface only where needed. |
+| External audio visualization | Preserve capability from historical custom source; integrate with upstream arbitration rather than competing motor threads. Disabled by default until validated. |
+| Release discovery | Upstream UI currently queries Thokoop tags and notes while updater fetches `origin` tags; resolve mismatch. Proposed setting `UPDATE_REPOSITORY`, not an existing upstream variable. |
+| Personas | Merge reusable definitions; do not publish personal device data. |
+| Incidental Wi-Fi/dependency changes | Review individually against upstream; do not blindly copy old files. |
+
+## Custom extension registry
+
+| ID | Extension | Review interfaces |
+|---|---|---|
+| C01-C03 | GPIO overrides and validation | config, button, movements, hardware settings, configuration schema, LED/UART conflicts |
+| C04 | External music integration, conditional | AI tools, Home Assistant, MQTT routing and permissions |
+| C05 | Experimental visualizer | audio capture, PCM path, motor scheduler and lifecycle |
+| C06 | Configurable release repository | Web UI release discovery, updater, Git origin, tag policy, recovery bootstrap |
+| C07 | Reusable personas | persona storage, import/export, profile selection |
+
+## Device configuration and test fixtures
+
+Use the verified motor assignments as test cases. All numbers are BCM, not physical header numbers. Device names and complete settings belong in private operational records. The button values are inferred from prior source, not yet physically verified.
+
+| Signal | Hardware A | Hardware B | Upstream new profile |
+|---|---:|---:|---:|
+| Head | 18 | 17 | 22 |
+| Mouth | 14 | 22 | 17 |
+| Tail | 15 | 27 | 27 |
+| Button (provisional) | 27 | 24 | 24 |
+
+Hardware A requires review of UART on GPIO 14/15 and status LED on GPIO 18. Preserve actual wiring. Check active peripherals and bridge mates as well as duplicate drive pins. Do not apply overrides until verified on the device. Keep microphone, speaker, hostname, port, wake word, API settings and persona selection device-local. Existing `.env` values must be migrated, not replaced with generic defaults.
+
+## Implementation gates
+
+1. Integrate upstream while retaining ancestry; keep original fork recoverable.
+2. Implement and test C01-C03 and C06, then evaluate remaining extensions.
+3. Preserve reusable personas and reconcile configuration schema and dependencies.
+4. Run mock regression tests and installation tests.
+5. Back up and bootstrap the canary into the managed runtime. Verify physical I/O, voice, audio and update/rollback.
+6. Validate the second hardware variant before stable field deployment.
+
+Open items: physical button pin verification, OS and disk-space inventory, initial bootstrap from older installations, live provider compatibility, external HA music equivalence and optional visualizer performance. No hardware or application acceptance is claimed by this document.

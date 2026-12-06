@@ -1,0 +1,53 @@
+# Continuous upstream integration and release delivery
+
+Status: architecture accepted; workflows, protection rules and deployment automation not yet implemented.
+
+## Repository model
+
+- `origin`: `https://github.com/paulplpl/billy-b-assistant.git` (authoritative fork).
+- `upstream`: `https://github.com/Thokoop/billy-b-assistant.git` (fetch-only).
+- `main`: reviewed integrated source; field devices install approved tags, not arbitrary main commits.
+- `integration/upstream-*`: temporary branches; preserve upstream ancestry with merge commits.
+- `feature/*`, `fix/*`: scoped changes. Retain historical backups outside active development.
+- Fetch upstream with `--no-tags`; protect the fork's release-tag namespace. Never move published release tags.
+
+## Continuous upstream integration
+
+Proposed workflow: `.github/workflows/upstream-sync.yml`. Run daily and on manual dispatch. Monitor upstream main and releases; evaluate prereleases as appropriate, automatically attempt integration of a new stable release, and allow explicit integration of important fixes. Do not deploy automatically from detection.
+
+1. Resolve the selected upstream release to an exact commit and identify the last integrated upstream ancestor. Skip already integrated commits. Record upstream tag and SHA.
+2. Compare changed paths, interfaces, dependencies and deployment contracts against the custom extension registry in `ARCHITECTURE.md`. Identify upstream replacements for custom functions.
+3. Create or reuse a dedicated integration branch based on the current reviewed fork main. Merge the selected upstream commit without importing upstream release tags. Preserve both parents. Do not silently resolve conflicts.
+4. If conflicts arise, report paths and context in a tracking issue or workflow summary; leave main untouched. A coding agent or developer resolves them deliberately. Do not treat conflict markers as deliverable code.
+5. If the merge succeeds, publish the integration branch and create or update a draft PR. Include selected SHA, base SHA, changed custom interfaces, known risks and test status. Avoid duplicate branches/PRs and overlapping sync runs.
+6. Execute CI and require successful applicable checks plus owner review before merging. Recheck against current main before final integration. Do not squash the upstream ancestry.
+
+The workflow's write-capable job must not execute newly fetched upstream code with write credentials. Run untrusted code tests in a separate least-privilege job/workflow without secrets or device access. Account for GitHub's restrictions on workflow-triggered events from `GITHUB_TOKEN`; explicitly trigger or authorize the required CI checks. Verify the actual repository permission and branch-protection settings before enabling automation. Use an appropriate scoped GitHub App or workflow credential only as needed.
+
+## CI gates
+
+Retain upstream regression, JavaScript, installation compatibility and ARM64 wheel workflows. Add tests for GPIO defaults/overrides, collision detection, configuration persistence, release origin/tag identity, optional music integration, visualizer lifecycle and update/rollback. Use MOCKFISH and synthetic configurations. Scan for secrets. Use required checks and review gates on main; verify protection settings with the owner. No real device credentials or hardware actions in CI.
+
+## Continuous delivery
+
+Use native managed update UI, release environments, health checks and previous-release rollback. Every field device must work without Home Assistant. No inbound SSH access or GitHub credentials are needed for public repository downloads.
+
+- Proposed independent fork version sequence: `v3.0.0-beta.1`, `v3.0.0-rc.1`, `v3.0.0`, then monotonic patch/minor releases. Exact numbers remain to be confirmed; upstream parser accepts numeric versions and RC/beta suffixes, not arbitrary custom suffixes. Record upstream source SHA, fork commit, release notes and test evidence for every release.
+- Ensure version discovery, release notes, Git origin and selected tag/commit agree with the fork. Verify tag integrity and release eligibility. Limit the stable channel to approved releases. Do not assume a GitHub draft release hides a pushed Git tag.
+- RC channel on the selected canary; stable on other devices. Initially install manually with owner approval. Promote the same validated source commit where possible; rerun checks if it changes.
+- Back up existing configuration/data and verify free space and OS/dependencies before installing. Older installations may need one-time bootstrap/service migration; confirm deployment protocol and system-component compatibility before relying on the updater.
+- Update only when idle, stop motors safely, preserve hardware settings and private data, and validate startup. Use native automatic rollback when health checks fail, plus a verified recovery path for shared configuration/data changes. Retain the previous known-good release.
+- Canary acceptance: verify both relevant hardware configurations before stable deployment; exercise button, motors, audio, voice, optional integrations, interrupted update and rollback. A healthy process alone is not physical acceptance.
+- Scheduled unattended installation is deferred until reliable manual update cycles have been demonstrated. Custom Home Assistant fleet management is deferred; prefer native upstream MQTT and UI functionality.
+
+## Acceptance checklist
+
+- [ ] Initial upstream integration preserves history and approved custom functions.
+- [ ] Branch protection and test permissions verified.
+- [ ] Daily upstream monitoring and merge/PR workflow tested, including conflict and already-integrated cases.
+- [ ] Fork-only release discovery and tag identity verified.
+- [ ] RC installation and rollback demonstrated on canary.
+- [ ] Second hardware variant validated with its own persistent configuration.
+- [ ] Stable release approved and field update confirmed.
+
+No workflow or release has been created merely by adding this specification.
