@@ -61,6 +61,21 @@ and rollback before CP-01B. The fork's documented managed deployment
 requires an appropriate Python 3.13 bootstrap. Fresh install and first
 bootstrap procedures still need physical verification.
 
+## CP-01A.1 — candidate native audio enumeration
+
+After the environment builder reports success, use the exact printed
+candidate environment path (not the global Python or an arbitrary latest
+venv). Run its bin/python -m sounddevice as the service user. Confirm
+which PortAudio indexes correspond to the physical USB mic and speaker;
+ignore HDMI, default and virtual devices. Subsequent native format and
+stream-open tests must use those explicit indexes, not ALSA plug aliases.
+The initial test does not import Billy core or claim GPIO. Test with
+competing audio services stopped, and preserve existing mixer settings.
+The operator records only sanitized device and format results.
+
+The final device-side deployment script will consolidate validated manual
+steps, as specified in CI_CD.md. No activation is implied by preparation.
+
 ## CP-01B — controlled baseline hardware acceptance
 
 Basic ALSA playback/capture passed in the owner-reported USB bench test;

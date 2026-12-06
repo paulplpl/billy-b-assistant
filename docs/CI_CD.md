@@ -54,3 +54,20 @@ No workflow or release has been created merely by adding this specification.
 
 ## Runtime baseline (owner approved)
 Python 3.13 only for required application CI (x86-64/ARM64) and managed Raspberry Pi ARM64 installation checks (Trixie). Retain legacy lock artifacts and historical constraint tests to avoid unrelated upstream churn; they do not confer supported runtime status. The upstream AEC wheel publishing workflow is unchanged. Existing root installations must be migrated to a 3.13 bootstrap/venv before managed update. Sendspin dependencies must be locked and validated in the same 3.13 environment before production activation.
+
+## Device-side deployment script (owner requirement)
+After validating the manual canary procedure, consolidate it into one
+operator-run deployment entry point on each Billy. Reuse upstream
+provisioning, system-package transaction, locked environment preparation,
+configuration validation, supervisor and managed release/rollback mechanisms;
+do not create a competing updater. First-time provisioning and updates are
+separate modes. Require an explicit reviewed source identity, dry-run plan,
+preflight, backups, device-specific settings, staged preparation, validation,
+explicit activation and rollback. Be idempotent and safe to retry; retain
+private data outside Git and report failures without printing secrets.
+Default to the minimal USB audio baseline (no FFmpeg, MPD, custom ALSA tee
+or I2S unless the hardware requires it). Preserve device-specific mixer
+calibration; offer operator-run ALSA and native PortAudio acceptance steps.
+Do not automatically reboot, claim motor pins or deploy from CI. Test on
+both hardware variants and validate interrupted provisioning/recovery.
+The actual entry point remains deferred until canary steps are validated.
