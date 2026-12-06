@@ -1,0 +1,108 @@
+# Canary deployment and acceptance — CP-01
+
+Status: preparation only. No tag, release, main merge or device deployment.
+The tested code baseline before this preparation increment is
+99344e4e349594240d4bf5a1c7813b8420abd3d2 (regression workflow
+47631255091 succeeded). Recheck CI for the exact candidate selected.
+
+## Dependency disposition
+
+MPC is an MPD client. Neither mpc nor mpd is required by the integrated
+native playback path, Bluetooth, UAME, or planned Music Assistant/Sendspin.
+The current dependencies/system-packages.json does not list either package.
+Historical fork core/session.py published billy/music/cmd over MQTT, and
+core/music_visualizer.py captured loop_capture with arecord. No direct
+MPC/MPD call was found in the inspected historical modules. The external
+MQTT consumer, device-local scripts and actual old ALSA config are not
+available in the repository review; do not assume they have been retired.
+Do not install MPC/MPD on a clean canary. Do not purge existing services,
+remove snd_aloop or overwrite ~/.asoundrc or /etc/asound.conf before backup
+and successful acceptance. Native ALSA/PortAudio, FFmpeg and Bluetooth
+BlueZ/PipeWire/WirePlumber remain. ALSA utilities may be useful diagnostically.
+
+## CP-01A — prepare a canary, no activation
+
+Prefer a fresh/spare SD card with Raspberry Pi OS Trixie 64-bit, system
+Python 3.13. Preserve the old bootable card or an offline backup, including
+the private .env, profiles, personas, custom songs, and service configuration.
+Do not commit or post that data. Do not perform an in-place major OS upgrade
+through Billy. Use the intended service user, not root.
+
+In a separate directory (not the live installation):
+
+    git clone --no-tags --single-branch --branch integration/upstream-v2.9.0 https://github.com/paulplpl/billy-b-assistant.git billy-canary
+    cd billy-canary
+    git rev-parse HEAD
+    python3 tools/canary_preflight.py --bluetooth
+
+Pin the reviewed candidate SHA with git checkout --detach <reviewed-sha>
+before any actual test. The preflight is read-only and does not inspect
+private configuration or activate hardware. Resolve BLOCK results, record
+WARN results. The checks are necessary, not sufficient (not an APT install
+plan, pinmux validation, or sound-device check).
+
+Use the existing system dependency manifest for required runtime/build/BT
+packages on the clean OS. Review its onboarding-mode prerequisites
+separately; do not run the legacy all-services installer on an existing
+Pi, since it restarts services and configures networking. Once the native
+prerequisites are present, run the native locked environment preparation
+without activation:
+
+    python3 -m billy_runtime.environments --release "$(git rev-parse HEAD)" --directory "$PWD/state/environments"
+
+This creates a separate verified environment, prints its path, and does
+not select it for service use. Keep its manifest locally. Do not replace
+the active venv or point systemd at a candidate without a reviewed service
+migration. Review bootstrap/update origin, configuration, service paths
+and rollback before CP-01B. The fork's documented managed deployment
+requires an appropriate Python 3.13 bootstrap. Fresh install and first
+bootstrap procedures still need physical verification.
+
+## CP-01B — controlled baseline hardware acceptance
+
+Not executed here. First test on a bench with safe motor supply isolation
+or explicit motor disable (MOTORS_ENABLED=false); preserve actual device
+configuration. Verify GPIO mapping and OS pin ownership before enabling
+motors. Preferred even-header configuration is physical 4/6 power/ground,
+8/10/12 = BCM14/15/18 motor signals, 14 ground, 16 = BCM23 button.
+Verify actual wiring, driver supply/current, UART pinmux and LED conflict
+before applying overrides. Do not assume existing installations match.
+Test only one connected BT device. Start at low volume.
+
+| Test | Required outcome |
+|---|---|
+| B01 clean installation | Correct Python, dependencies and native service readiness; no credentials in logs |
+| B02 configuration | Explicit existing pins preserved; no duplicate or reserved GPIO resource |
+| B03 audio without motors | Correct speaker/mic, no old loopback dependency or competing ALSA process |
+| B04 AI and button | Native conversation start, interruption, end and idle behavior |
+| B05 native local songs | Decomposed/vocal-only playback and native stop |
+| B06 BT music, UAME disabled | Pair, play, single press pause/resume, double press exit to AI standby |
+| B07 BT call | Ring, answer, intelligible duplex call, hang up; native wake-word recovery |
+| B08 UAME, motors enabled only after electrical check | Bass tail accents, low-mid head accents, speech-band mouth; no stall, excess duty or residual motion |
+| B09 mixed-only WAV | Opt-in full.wav stereo signed 16-bit 24 or 48 kHz, metadata.ini with [SONG] and positive bpm; play/stop and disable behavior |
+| B10 source teardown | Repeated BT start/stop and switch to AI; no stale PCM/motor commands |
+| B11 restart/recovery | Configuration retained; known-good SD card or approved rollback restores service |
+
+Record PASS/FAIL/NOT RUN, exact commit, OS/Python, hardware variant,
+and relevant sanitized diagnostics. Do not assert hardware PASS from CI.
+
+## CP-01C — Sendspin (separate, not a release candidate)
+
+The committed diagnostic tools/sendspin_probe.py is receive-only.
+It must not be represented as a speaker. Production dependency lock,
+network playback callbacks and BT/Sendspin event-to-ticket integration,
+button controls and pairing/discovery remain open. Use a separate
+disposable Python 3.13 test environment to evaluate the pinned prototype
+dependency; do not install it into a running or locked production venv.
+Verify installed MA protocol support, trusted server identity and operator
+pairing, PCM reception/timestamps/overflow, disconnect and bounded cleanup.
+No need for new HA integration, MPD or ALSA loopback. Do not enable live
+Sendspin or publish a deployable release until the remaining ADR-016
+implementation and full acceptance tests pass.
+
+## Exit gate
+
+CP-01A permits environment preparation only. CP-01B permits baseline bench
+tests, not field rollout. Full secret-history review, C06 release identity
+hardening, branch protections, bootstrap and rollback, and Sendspin
+implementation/qualification remain gates before a production release.
