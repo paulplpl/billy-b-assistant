@@ -9,6 +9,7 @@ import re
 
 from .configuration import ConfigError
 from .gpio_layout import GPIO_KEYS, resolve_gpio
+from .release_repository import update_repository
 from .paths import default_device
 
 
@@ -81,6 +82,7 @@ ENVIRONMENT_KEYS = (
     | BOOLEANS
     | set(ENUMS)
     | GPIO_KEYS
+    | {'UPDATE_REPOSITORY'}
     | {'OPENAI_API_KEY', 'XAI_API_KEY', 'MIC_PREFERENCE', 'SPEAKER_PREFERENCE'}
 )
 
@@ -118,5 +120,6 @@ def validate_values(values, lines):
             raise ConfigError(f'Invalid value for {label}') from None
     try:
         resolve_gpio(values, default_device=default_device())
+        update_repository(values)
     except (TypeError, ValueError, OverflowError) as exc:
         raise ConfigError(str(exc)) from None

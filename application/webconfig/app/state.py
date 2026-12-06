@@ -13,6 +13,7 @@ from packaging.version import parse as parse_version
 
 from billy_runtime.paths import CODE_ROOT, INSTALL_ROOT
 from billy_runtime.release_policy import newest_release, release_version, update_channel
+from billy_runtime.release_repository import update_repository
 
 
 WEBCONFIG_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -202,7 +203,7 @@ def fetch_latest_tag():
         # Keep the background lookup bounded; no network work on /version.
         for page in range(1, 11):
             data = _fetch_github_json(
-                f"https://api.github.com/repos/Thokoop/Billy-B-assistant/tags?per_page=100&page={page}"
+                f"https://api.github.com/repos/{update_repository()}/tags?per_page=100&page={page}"
             )
             if not isinstance(data, list):
                 logger.warning("[fetch_latest_tag] Invalid GitHub tag response")
@@ -226,7 +227,7 @@ def fetch_latest_tag():
 def fetch_release_note_for_tag(tag: str):
     try:
         data = _fetch_github_json(
-            f"https://api.github.com/repos/Thokoop/billy-b-assistant/releases/tags/{tag}"
+            f"https://api.github.com/repos/{update_repository()}/releases/tags/{tag}"
         )
         if isinstance(data, dict) and data.get("body"):
             return {

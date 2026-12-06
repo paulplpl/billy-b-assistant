@@ -13,6 +13,7 @@ from flask import Blueprint, Flask, jsonify, request
 
 from billy_runtime import release_policy as policy
 from billy_runtime.configuration import ConfigError, patch_env, validate
+from billy_runtime.release_repository import update_repository
 
 
 @pytest.mark.parametrize(
@@ -85,12 +86,14 @@ def test_semantic_order_and_stability_levels():
 def metadata(tmp_path, monkeypatch):
     monkeypatch.delenv('UPDATE_CHANNEL', raising=False)
     monkeypatch.delenv('SHOW_RC_VERSIONS', raising=False)
+    monkeypatch.delenv('UPDATE_REPOSITORY', raising=False)
     namespace = {
         'KNOWN_RELEASE_TAGS': None,
         'VERSION_STATE_LOCK': threading.RLock(),
         'newest_release': policy.newest_release,
         'release_version': policy.release_version,
         'update_channel': policy.update_channel,
+        'update_repository': update_repository,
         'logger': Mock(),
         '_fetch_github_json': Mock(return_value=[]),
         'get_current_version': lambda: 'v2.6.0',
@@ -336,3 +339,12 @@ def test_home_assistant_assist_needs_a_home_assistant_token(settings_api):
     assert dotenv_values(path)['HA_TOKEN'] == 'synthetic'
     # Saves that touch neither are not blocked by it.
     assert client.post('/save', json={'UPDATE_CHANNEL': 'beta'}).status_code == 200
+
+
+def test_repository_setting_controls_tag_discovery(metadata, monkeypatch):
+    functions, ns = metadata
+    monkeypatch.setenv('UPDATE_REPOSITORY', 'example/billy-fork')
+    ns['_fetch_github_json'].return_value = [{'name': 'v3.0.0'}]
+    assert functions.fetch_latest_tag() == 'v3.0.0'
+    assert ns['_fetch_github_json'].call_args.args[0].startswith(
+        'https://api.github.com/repos/example/billy-fork/tags?')

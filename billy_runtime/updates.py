@@ -22,6 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .paths import INSTALL_ROOT
+from .release_repository import advertised_commit, installation_repository, verify_origin
 from .storage import atomic_write, runtime_directory, transaction
 
 
@@ -281,6 +282,7 @@ def queue(action, version=None, root=INSTALL_ROOT):
         raise RuntimeError(
             'Install the system-component compatibility release in the original installation first.'
         )
+    repository = installation_repository(root) if action == 'update' else None
     path = directory(root) / 'job.json'
     with transaction(path):
         if job(root).get('state') in BUSY:
@@ -292,6 +294,7 @@ def queue(action, version=None, root=INSTALL_ROOT):
                 'id': identity,
                 'action': action,
                 'version': version,
+                'repository': repository,
                 'state': 'queued',
                 'message': 'Preparing software operation…',
                 'updated': time.time(),
@@ -425,12 +428,23 @@ def prepare_candidate(root, work):
         raise RuntimeError('Insufficient space; current software retained')
     current = state(root).get('current') or baseline(root)
     if work['action'] == 'update':
-        command(['git', 'fetch', 'origin', '--tags'], root)
-        ref = 'refs/tags/' + work['version']
-        commit = command(
-            ['git', 'rev-parse', '--verify', ref + '^{commit}'], root, capture=True
-        ).strip()
+        repository = installation_repository(root)
+        if work.get('repository') and work['repository'].lower() != repository.lower():
+            raise ValueError('UPDATE_REPOSITORY changed after the update was queued')
+        origin = command(['git', 'remote', 'get-url', 'origin'], root, capture=True)
+        verify_origin(repository, origin)
         version = work['version']
+        ref = 'refs/tags/' + version
+        expected = advertised_commit(command(
+            ['git', 'ls-remote', 'origin', ref, ref + '^{}'], root, capture=True
+        ), ref)
+        # Fetch the exact remote ref, never trust an old or foreign local tag.
+        command(['git', 'fetch', '--no-tags', 'origin', ref], root)
+        commit = command(
+            ['git', 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'], root, capture=True
+        ).strip()
+        if commit != expected:
+            raise ValueError('Remote release tag changed during fetch; current software retained')
     else:
         commit = (
             current.get('commit')

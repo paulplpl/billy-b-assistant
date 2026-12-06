@@ -335,6 +335,10 @@ def archived_release(root, monkeypatch):
 
     def command(args, cwd, **kwargs):
         calls.append(args)
+        if 'get-url' in args:
+            return 'https://github.com/paulplpl/billy-b-assistant.git\n'
+        if 'ls-remote' in args:
+            return 'a' * 40 + '\t' + args[3] + '\n'
         if 'rev-parse' in args:
             return 'a' * 40 + '\n'
         if 'archive' in args:
@@ -392,7 +396,8 @@ def test_prepare_combines_archived_code_and_isolated_environment_preserving_data
     assert (root / 'profiles/new.ini').read_text() == 'new profile'
     assert not updates.state(root)
     assert (root / 'venv/bin/python').read_text() == 'original interpreter'
-    assert ['git', 'fetch', 'origin', '--tags'] in calls
+    assert ['git', 'fetch', '--no-tags', 'origin', 'refs/tags/v2'] in calls
+    assert ['git', 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'] in calls
     assert all('checkout' not in c and 'reset' not in c for c in calls)
 
 
@@ -600,3 +605,27 @@ def test_source_link_replaces_broken_link_without_touching_target(root):
     assert updates.sync_source_link(root)
     assert link.resolve() == root
     assert not (root / 'missing').exists()
+
+
+def test_wrong_origin_is_rejected_before_candidate_creation(root, archived_release, monkeypatch):
+    previous = updates.command
+    def command(args, cwd, **kw):
+        if 'get-url' in args:
+            return 'https://github.com/Thokoop/billy-b-assistant.git'
+        return previous(args, cwd, **kw)
+    monkeypatch.setattr(updates, 'command', command)
+    with pytest.raises(ValueError, match='origin does not match'):
+        updates.prepare_candidate(root, {'action': 'update', 'version': 'v2'})
+    assert not (updates.directory(root) / 'releases').exists()
+
+
+def test_moved_remote_tag_is_rejected(root, archived_release, monkeypatch):
+    previous = updates.command
+    def command(args, cwd, **kw):
+        if 'ls-remote' in args:
+            return 'b' * 40 + '\t' + args[3] + '\n'
+        return previous(args, cwd, **kw)
+    monkeypatch.setattr(updates, 'command', command)
+    with pytest.raises(ValueError, match='tag changed'):
+        updates.prepare_candidate(root, {'action': 'update', 'version': 'v2'})
+    assert not (updates.directory(root) / 'releases').exists()
