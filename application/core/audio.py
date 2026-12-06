@@ -441,6 +441,19 @@ def playback_worker(chunk_ms):
                 try:
                     if _playback_shutdown.is_set():
                         break
+                    # Guard external output before ticking any old song
+                    # schedules. The permit serializes render and teardown;
+                    # it covers sound, native mouth motion and optional UAME.
+                    if isinstance(item, tuple) and item[0] == "external_pcm":
+                        _, payload, canceller, motion, permit = item
+                        def render_block():
+                            render_external_pcm(
+                                stream, np.frombuffer(payload, dtype=np.int16),
+                                canceller, motion
+                            )
+                        if permit.dispatch(render_block):
+                            playback_queue.mark_progress()
+                        continue
                     now = time.time()
 
                     if head_move_active and now >= head_move_end_time:

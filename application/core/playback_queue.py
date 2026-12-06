@@ -79,6 +79,30 @@ class PlaybackQueue(Queue):
         with self.mutex:
             self._discard_locked()
 
+    def discard_external(self, permit):
+        """Remove only queued blocks belonging to the retired external permit.
+
+        The in-flight block remains accounted for by the worker. Never
+        discard a newer source's blocks or alter failure/closed state.
+        """
+        with self.mutex:
+            kept = []
+            removed = 0
+            while self._qsize():
+                item = self._get()
+                if (isinstance(item, tuple) and len(item) == 5
+                        and item[0] == "external_pcm" and item[4] is permit):
+                    self.unfinished_tasks -= 1
+                    removed += 1
+                else:
+                    kept.append(item)
+            for item in kept:
+                self._put(item)
+            if self.unfinished_tasks == 0:
+                self.all_tasks_done.notify_all()
+            self.not_full.notify_all()
+            return removed
+
     def fail(self, error):
         with self.mutex:
             self._failure = str(error) or type(error).__name__

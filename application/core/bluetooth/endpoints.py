@@ -65,6 +65,7 @@ class _Endpoints:
         self.blocks_per_second = 1
         self._speaker = None
         self._motion = None
+        self._permit = None
 
     def _prepare(self):
         from core import audio
@@ -170,6 +171,10 @@ class _Endpoints:
     def stop_motors(self):
         from core import movements
 
+        if self._permit is not None:
+            from core import audio
+            self._permit.close()
+            audio.playback_queue.discard_external(self._permit)
         if self._motion is not None:
             self._motion.close()
         movements.stop_all_motors()
@@ -222,8 +227,10 @@ class SharedEndpoints(_Endpoints):
     def open(self, stack):
         from core import audio
         from core.config import CHUNK_MS
+        from core.external_pcm import PlaybackPermit
 
         self._prepare()
+        self._permit = PlaybackPermit()
         audio.ensure_playback_worker_started(CHUNK_MS)
         # The worker publishes the real figure once its stream is open; before
         # that zero is the honest answer rather than a guess.
@@ -237,6 +244,12 @@ class SharedEndpoints(_Endpoints):
 
         # The incoming transport paces this at real time, so the queue stays
         # shallow; it is a handoff to the speaker's owner, not a buffer.
+        if self._permit is not None:
+            if not self._permit.closed:
+                audio.playback_queue.put(("external_pcm", mono.tobytes(),
+                                          self.aec, self._motion, self._permit))
+            return
+        # Compatibility for isolated callers which have not opened endpoints.
         item = ("bluetooth", mono.tobytes(), self.aec)
         if self._motion is not None:
             item += (self._motion,)
