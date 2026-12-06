@@ -37,3 +37,6 @@ Before activating a real player:
 
 Do not call this a working network speaker yet. Full stream player and
 multiroom synchronization are acceptance gates, not claims from a source commit.
+
+## Owner-approved arbitration scope (ADR-016)
+Standalone player only initially; defer multiroom/group integration. Retain protocol-required clock handling for single-player playback. Verify actual Music Assistant standalone/group eligibility and avoid group-wide control side effects. Use the common playback ownership policy, suspend wake-word capture during Sendspin music as upstream does for Bluetooth/local music, and permit explicit AI activation with a physical gesture. Resume eligible interrupted music. Native AI/call AEC unchanged. Source-independent AEC for wake-word detection during music is OI-C05-001, deferred. No additional Home Assistant integration.
