@@ -51,4 +51,27 @@ capture card Audio (AB13X USB Audio). HDMI playback devices remain present.
 Playback was initially quiet; owner adjusted alsamixer to 86 (exact control
 name/units and persistence not yet confirmed). No new script was run on
 the device for this evidence; this script reproduces that manual procedure.
-Native Billy/PortAudio test and mixer restore after reboot remain pending.
+Mixer restore after reboot remains pending.
+
+## Native application and speech calibration (December 6, 2026)
+Owner-reported foreground test of application commit
+08a7265454a41ebd06c28ee7bcbc0aff4670c984 using the prepared Python 3.13
+locked environment. PortAudio enumerated the USB speaker (2 output
+channels) and AB13X USB Audio (1 input, 2 output channels). Explicit
+USB-path preferences selected the intended devices, independent of the
+system-wide PortAudio default. Core startup opened the native capture and
+playback streams, captured at 48000 Hz and resampled to 24000 Hz. Button
+trigger and wake-up playback worked. Motors remained disabled.
+
+Initial local silence threshold 2000 rejected candidate speech turns:
+reported peak RMS 1016.8, 1206.7 and 1921.6; one idle/timeout RMS sample
+33.7. Server-side speech events did occur, but local filtering rejected
+the turns. Owner reported comfortable speech detection after setting
+SILENCE_THRESHOLD=500 locally. Treat this as initial per-device calibration,
+not a universal default or proof of all B04 conversation lifecycle checks.
+No change to upstream filtering, ALSA routing or global device defaults.
+For device-side deployment, validate hardware mixer gain, ambient RMS,
+normal speech RMS, clipping and end-to-end turn acceptance. Preserve
+calibrated gain and silence threshold through updates. Full quantitative
+calibration, AEC, wake-word, Bluetooth coexistence and reboot persistence
+remain unverified. No private device configuration or recordings committed.

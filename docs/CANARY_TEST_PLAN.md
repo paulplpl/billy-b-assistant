@@ -1,6 +1,7 @@
 # Canary deployment and acceptance — CP-01
 
-Status: preparation only. No tag, release, main merge or device deployment.
+Status: controlled foreground canary testing in progress. No tag, release,
+main merge, systemd activation or production deployment.
 The tested code baseline before this preparation increment is
 99344e4e349594240d4bf5a1c7813b8420abd3d2 (regression workflow
 47631255091 succeeded). Recheck CI for the exact candidate selected.
@@ -80,8 +81,9 @@ steps, as specified in CI_CD.md. No activation is implied by preparation.
 
 Basic ALSA playback/capture passed in the owner-reported USB bench test;
 see [ALSA acceptance](ALSA_ACCEPTANCE.md) for the repeatable operator test
-and mixer calibration. Native application and Bluetooth acceptance remain
-pending. First test on a bench with safe motor supply isolation
+and mixer calibration. Native audio and initial speech detection have now been demonstrated in
+foreground testing. Full conversation lifecycle and Bluetooth acceptance
+remain pending. First test on a bench with safe motor supply isolation
 or explicit motor disable (MOTORS_ENABLED=false); preserve actual device
 configuration. Verify GPIO mapping and OS pin ownership before enabling
 motors. Preferred even-header configuration is physical 4/6 power/ground,
@@ -103,6 +105,21 @@ Test only one connected BT device. Start at low volume.
 | B09 mixed-only WAV | Opt-in full.wav stereo signed 16-bit 24 or 48 kHz, metadata.ini with [SONG] and positive bpm; play/stop and disable behavior |
 | B10 source teardown | Repeated BT start/stop and switch to AI; no stale PCM/motor commands |
 | B11 restart/recovery | Configuration retained; known-good SD card or approved rollback restores service |
+
+### Owner-reported checkpoint (December 6, 2026)
+
+Physical test source: 08a7265454a41ebd06c28ee7bcbc0aff4670c984. Latest
+subsequent documentation baseline 9855183ce35c53d56daf4604a1b05c0baabdabf7
+passed regression workflow 47686688278; the FFmpeg-free installation check
+passed on ed5bad8be3c408bfb313e9130eac99eeb6b0cc00. Do not equate CI at a
+later documentation-only commit with physical execution of that commit.
+B01 foreground web/core startup passed (systemd and managed install pending).
+B02 button worked; full motor wiring/pinmux verification remains pending.
+B03 native USB input/output and wake-up sound passed; coexistence pending.
+B04 initial speech detection passed after per-device silence threshold 500;
+complete multi-turn, interruption, end, timeout and restart checks next.
+B05 onward not yet confirmed. See ALSA_ACCEPTANCE.md for calibration evidence.
+Keep motors disabled and do not change global speech threshold defaults.
 
 Run the manual ALSA script before application-level B03; do not count
 its success as completing B03 until native PortAudio and coexistence pass.
