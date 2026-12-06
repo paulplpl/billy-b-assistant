@@ -90,3 +90,18 @@ workers and the applied revision, allow probation to complete, and preserve
 private recovery evidence. Add mocked CI regression and device acceptance
 coverage for this sequence; a physical duplicate-key recovery on the canary
 passed, but deployment script implementation and full rollback are pending.
+
+### Bluetooth provisioning and local acceptance lessons
+The native Bluetooth installer requires a registered billy.service with
+correct non-root service user and installation identity; a foreground-only
+canary must satisfy that prerequisite without enabling or starting the core
+service. Verify the exact locked interpreter and working directory, do not
+overwrite unrelated units, and do not bypass provisioning markers. Distinguish
+package presence, provisioning, pairing, active transport, PCM transfer and
+audible playback. B06 remains blocked despite pairing; no required RTKit,
+D-Bus policy broadening or stack-version change approved by this test.
+Retain minimal native ALSA/PipeWire ownership. Local UAME and teardown
+passed B08/B09/B10.1; preserve hardware-specific GPIO overrides, calibration
+and explicit opt-in settings. Native MQTT and HA remain unqualified and
+optional. B11 managed activation, configuration persistence, restart and
+rollback must still be verified. See CANARY_TEST_PLAN.md.

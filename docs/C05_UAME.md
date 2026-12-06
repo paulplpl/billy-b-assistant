@@ -16,5 +16,16 @@ Limitations: mixed-only files use the existing upstream 24/48 kHz stereo WAV
 contract. DSP thresholds and motion durations are uncalibrated; frequency bands
 do not isolate vocals. Bluetooth teardown invalidates session motion; queued
 audio ownership and interruption behavior, underruns, physical duty and thermal
-limits must be tested. No physical tests performed. No network player is enabled
-by this increment. See ADR-014/015 for accepted architecture.
+limits must be tested. No network player is enabled by this increment.
+See ADR-014/015 for accepted architecture.
+
+## Local physical acceptance (December 6, 2026)
+Owner accepted B08 PASS for local playback after B09 PASS (4/4) and B10.1
+PASS (7/7) for local source transitions. Synthetic PCM drove all three
+actuators; isolated selectivity was not independently recorded. Integrated
+mixed music, silence, stop, supervised mechanical behavior, natural end,
+replay, disabled-mode rejection and original stem playback passed.
+Keep the current DSP and motor timings, with UAME still opt-in by default.
+No measured thermal/current limits supplied. Bluetooth transport is blocked;
+external motion/teardown and other hardware remain unqualified. See
+CANARY_TEST_PLAN.md for owner-reported evidence and exact scope.

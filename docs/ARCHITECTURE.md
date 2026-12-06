@@ -46,14 +46,15 @@ Status: agreed direction; implementation and device acceptance pending. Initial 
 
 ## Device configuration and test fixtures
 
-Use the verified motor assignments as test cases. All numbers are BCM, not physical header numbers. Device names and complete settings belong in private operational records. The button values are inferred from prior source, not yet physically verified.
+Use the verified motor assignments as test cases. All numbers are BCM, not physical header numbers. Device names and complete settings belong in private operational records. Hardware B button and swapped head/mouth mapping were owner-confirmed and
+physically tested in CP-01B; Hardware A remains provisional.
 
 | Signal | Hardware A | Hardware B | Upstream new profile |
 |---|---:|---:|---:|
 | Head | 18 | 17 | 22 |
 | Mouth | 14 | 22 | 17 |
 | Tail | 15 | 27 | 27 |
-| Button (provisional) | 27 | 24 | 24 |
+| Button (Hardware A provisional) | 27 | 24 | 24 |
 
 Hardware A requires review of UART on GPIO 14/15 and status LED on GPIO 18. Preserve actual wiring. Check active peripherals and bridge mates as well as duplicate drive pins. Do not apply overrides until verified on the device. Keep microphone, speaker, hostname, port, wake word, API settings and persona selection device-local. Existing `.env` values must be migrated, not replaced with generic defaults.
 
@@ -66,7 +67,7 @@ Hardware A requires review of UART on GPIO 14/15 and status LED on GPIO 18. Pres
 5. Back up and bootstrap the canary into the managed runtime. Verify physical I/O, voice, audio and update/rollback.
 6. Validate the second hardware variant before stable field deployment.
 
-Open items: physical button pin verification, OS and disk-space inventory, initial bootstrap from older installations, live provider compatibility, external HA music equivalence and optional visualizer performance. No hardware or application acceptance is claimed by this document.
+Open items: other hardware button pin verification, OS and disk-space inventory, initial bootstrap from older installations, live provider compatibility, external HA music equivalence and optional visualizer performance. No hardware or application acceptance is claimed by this document.
 
 ## Owner disposition after INT-01
 
@@ -94,3 +95,12 @@ upstream optional local conversion and USB webcam code. No mandatory server
 RPC or camera dependency. Upstream issue #72 remains open: stereo averaging
 can cancel out-of-phase content. See docs/FFMPEG_OFFLOAD.md. Do not automatically
 purge existing device packages. Revisit optional local conversion if needed.
+
+## Local acceptance refinement (December 6, 2026)
+Hardware B overrides preserved and passed local motor tests. UAME accepted
+for opt-in mixed local playback (B08/B09 PASS); native decomposed playback
+and local AI/music transitions retained (B10.1 PASS). Keep current DSP and
+motor-control timing. Native Bluetooth transport blocked; B07 and B10.2
+external qualification deferred, no architectural replacement. See
+CANARY_TEST_PLAN.md for scope. Separate proposed UI requirement: explicit
+device play/stop distinct from browser preview, without mandatory MQTT/HA.

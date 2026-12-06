@@ -83,7 +83,7 @@ Basic ALSA playback/capture passed in the owner-reported USB bench test;
 see [ALSA acceptance](ALSA_ACCEPTANCE.md) for the repeatable operator test
 and mixer calibration. Native audio and initial speech detection have now been demonstrated in
 foreground testing. B04 native conversation lifecycle passed with AEC off;
-B04.1 AEC acceptance also passed; Bluetooth acceptance remains pending. First test on a bench with safe motor supply isolation
+B04.1 AEC acceptance also passed; Bluetooth is blocked at the native transport layer. First test on a bench with safe motor supply isolation
 or explicit motor disable (MOTORS_ENABLED=false); preserve actual device
 configuration. Verify GPIO mapping and OS pin ownership before enabling
 motors. Preferred even-header configuration is physical 4/6 power/ground,
@@ -103,7 +103,7 @@ Test only one connected BT device. Start at low volume.
 | B07 BT call | Ring, answer, intelligible duplex call, hang up; native wake-word recovery |
 | B08 UAME, motors enabled only after electrical check | Bass tail accents, low-mid head accents, speech-band mouth; no stall, excess duty or residual motion |
 | B09 mixed-only WAV | Opt-in full.wav stereo signed 16-bit 24 or 48 kHz, metadata.ini with [SONG] and positive bpm; play/stop and disable behavior |
-| B10 source teardown | Repeated BT start/stop and switch to AI; no stale PCM/motor commands |
+| B10 source teardown | B10.1 local music/AI/standby transitions and cleanup; B10.2 external audio handoff and cleanup |
 | B11 restart/recovery | Configuration retained; known-good SD card or approved rollback restores service |
 
 ### Owner-reported checkpoint (December 6, 2026)
@@ -114,8 +114,10 @@ passed regression workflow 47686688278; the FFmpeg-free installation check
 passed on ed5bad8be3c408bfb313e9130eac99eeb6b0cc00. Do not equate CI at a
 later documentation-only commit with physical execution of that commit.
 B01 foreground web/core startup passed (systemd and managed install pending).
-B02 button worked; full motor wiring/pinmux verification remains pending.
-B03 native USB input/output and wake-up sound passed; coexistence pending.
+B02 PASS for tested Hardware B: owner-confirmed BCM mapping, idle pinmux,
+working button and individual motor tests (see B08). Other hardware pending.
+B03 PASS for local native USB input/output, wake-up sound and tested local
+source transitions; Bluetooth coexistence remains unqualified.
 B04 PASS (7/7, owner-reported, AEC disabled, silence threshold 500):
 button starts from standby; intelligible answer; at least three consecutive
 turns; button interrupts speaking; subsequent press ends conversation;
@@ -137,7 +139,8 @@ regression CI 47697437924; on-device retest of the patched commit is not
 confirmed. D-B05-002 monitor; D-B05-003 accepted as-is. Proceed to B06
 without declaring full local-song qualification.
 See ALSA_ACCEPTANCE.md for calibration evidence.
-Keep motors disabled and do not change global speech threshold defaults.
+Motor enable was subsequently tested on Hardware B under B08; do not change
+global speech threshold defaults or enable motors on unverified hardware.
 
 ### B05 — defect register and retest gate
 
@@ -192,6 +195,111 @@ metadata, including half/double-tempo ambiguity; verify aligned stems and
 animation timing. Do not impose a tempo floor or change the device audio
 pipeline based on this hypothesis. Keep prepared audio and extractor source
 outside this deployment increment. No private songs or recordings in Git.
+
+### B06 — Bluetooth music (BLOCKED, owner disposition December 6, 2026)
+
+Owner-reported provisioning, discovery/pairing and connection passed. The
+native Bluetooth media path failed before audible playback. Trixie ARM64:
+BlueZ 5.82-1.1+rpt1, PipeWire/pipewire-bin/libspa-0.2-bluetooth
+1.4.2-1+rpt5, WirePlumber 0.5.8-2. Local Audio Sink and Handsfree, remote
+Audio Source and Handsfree Audio Gateway were advertised. The phone was
+paired, bonded and trusted after initial authorization issues. The physical
+USB PCM devices were not claimed by PipeWire in the sampled idle check.
+
+- D-B06-001 (open, native transport): source node repeatedly created and
+  destroyed even with Billy stopped. Journal showed creation, suspended
+  state, default-source assignment and destruction several times per second.
+  BlueZ MediaTransport state oscillated pending/idle; no sustained active
+  state observed. Direct pw-cat to ALSA test produced no audible audio.
+  Android and iPhone both reproduced the symptom. Root cause unknown.
+- D-B06-002 (open, application robustness): repeated Bluetooth takeover and
+  release with target-not-found during unstable node attachment. Review EOF
+  handling, bounded attachment retries and failed-route suppression once
+  transport is available; no application fix claimed.
+- Unsuccessful experiments: WirePlumber restart/reconnection, SBC only,
+  SBC plus A2DP-only, RTKit installation (warnings gone, still silent),
+  narrowly scoped D-Bus method-return/error policy exception (rejections
+  gone, still silent). These do not establish a cause. Temporary policy and
+  WirePlumber overrides are to be removed; restoration not independently
+  audited. RTKit is present on the test device, not a new mandatory package.
+- Candidate BlueZ rpt2 changelog fixes extended LE advertising bytes, not an
+  explicit A2DP fix. APT simulation would update BlueZ and existing
+  libbluetooth3 together; no upgrade/downgrade confirmed. Retain the required
+  transitive library. Future diagnostic: bounded simultaneous HCI and BlueZ
+  D-Bus traces, with private identifiers and raw logs kept off Git.
+
+Owner elected to defer further troubleshooting, preserve native Bluetooth
+architecture, and disable automatic Bluetooth switching for local tests.
+B06 music playback/gestures and B07 calls/wake-word recovery remain
+unqualified; B10.2 external transitions deferred. This is not a waiver of
+Bluetooth release qualification.
+
+### B08 — UAME and motor control (PASS for local scope)
+
+Owner accepted unconditional local-scope B08 closure after B09. Actual
+Hardware B wiring, not the preferred even-header layout: head BCM17
+(physical 11), mouth BCM22 (15), tail BCM27 (13), button BCM24 (18).
+Preserve per-device overrides and upstream default profiles. Idle pinctrl
+reported motor lines unassigned with pull-downs, button input low.
+Owner-reported electrical readiness and individual actuator operation
+passed. No measured current or temperature values supplied.
+
+| Case | Owner-reported result |
+|---|---|
+| B08.1 GPIO/electrical readiness | PASS on tested hardware |
+| B08.2 individual motors | PASS; intentionally short movement |
+| B08.3–5 synthetic PCM mouth/tail/head | Actuators responded; individual selectivity not independently recorded |
+| B08.6 actual mixed music | PASS; owner reported very good animation |
+| B08.7 idle/silence | PASS |
+| B08.8 stop/cleanup | PASS |
+| B08.9 supervised mechanical/thermal behavior | PASS (qualitative) |
+
+Retain existing UAME bands, thresholds, refractory intervals and pulse
+durations; no new DSP or motor tuning. Synthetic diagnostic used 75, 200
+and 1000 Hz PCM through MotionSession and native movement functions.
+Individual pulses: mouth 60%/100 ms, tail 80%/120 ms, head 80%/350 ms.
+Mixed-only local test has full.wav and positive BPM, no vocal/drum stems or
+explicit choreography. Bluetooth-driven animation and other hardware
+variants remain unqualified. Do not turn UAME on globally by default.
+
+### B09 — mixed-only local playback (PASS 4/4)
+
+- B09.1 opt-in full-only playback and animation passed.
+- B09.2 natural completion, replay, interruption and no residual motion passed.
+- B09.3 disabled UAME rejects missing-vocals song; application remains
+  operational. Log shows AI stopped before song validation and a handled
+  WebSocket close timeout. Track validation order under D-B05-002 and monitor
+  timeout recurrence; no new root cause or fix established.
+- B09.4 existing decomposed-song playback with UAME enabled passed.
+
+D-B05-002 recognition difficulty recurred before successful mixed playback.
+Do not count AI recognition reliability as qualified by this test. Proposed
+new UI requirement (not implemented): distinct Preview (browser), Play on
+device and Stop device controls for deterministic calibration/acceptance.
+Native MQTT command exists but MQTT and HA integration were not tested;
+do not make them prerequisites for local playback. No private songs in Git.
+
+### B10.1 — local source transitions (PASS 7/7)
+
+| Case | Owner-reported result |
+|---|---|
+| B10.1.1 music interruption and cleanup | PASS |
+| B10.1.2 natural completion then AI | PASS |
+| B10.1.3 AI to mixed-only song | PASS |
+| B10.1.4 AI to decomposed song | PASS |
+| B10.1.5 AI interruption then music | PASS |
+| B10.1.6 five repeated source transitions | PASS |
+| B10.1.7 foreground application shutdown and restart | PASS |
+
+No residual motion, stale audio or resource conflict reported within tested
+local scope. B10.2 external-source transitions deferred (B06 blocked,
+Sendspin not qualified). Physical source identity remains the last recorded
+08a7265454a41ebd06c28ee7bcbc0aff4670c984; no later checkout reported.
+No claim of executing the later BPM-fix commit or this documentation
+revision on hardware. Proceed to B11 managed deployment/recovery, not field
+release. Managed startup, process failure, known-good snapshot and
+configuration retention, software rollback and post-reboot regression
+remain open.
 
 ### B11.1 — unplanned configuration recovery test (PASS for observed case)
 
