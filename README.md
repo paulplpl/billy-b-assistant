@@ -18,6 +18,9 @@ The **Billy Bass Assistant** is a Raspberry Pi–powered voice assistant embedde
 - Support for the Modern Billy hardware version with 2 motors as well as the Classic Billy hardware version (3 motors)
 - Custom song playback with coordinated mouth and tail animations
 - Home Assistant command passthrough using the Conversation API
+- News digest tool for headlines, weather, and sports updates 
+  - Dedicated News settings section with topic-tagged RSS sources managed in the Web UI
+- Camera vision tool to let Billy capture a photo and describe what he sees (Pi Camera and USB webcam supported)
 - Lightweight web UI:
   - User profile management with memory system
   - Multiple personas with configurable voices and traits
@@ -92,6 +95,14 @@ Expand the filesystem to fill available storage:
 ```bash
 raspi-config --expand-rootfs
 ```
+
+If you use the optional WS2812B status LED on a Raspberry Pi 5, enable SPI:
+
+```bash
+sudo raspi-config
+```
+
+Go to **Interface Options** -> **SPI**, enable it, then reboot the Raspberry Pi after the system update below.
 
 Update the system:
 
@@ -230,20 +241,22 @@ git clone https://github.com/Thokoop/billy-b-assistant.git
 
 ## G. Python Setup
 
+Billy should be run with the **system Python 3** available on your Raspberry Pi OS install.
+
 Make sure Python 3 is installed:
 
 ```bash
 python3 --version
 ```
 
-> **Note:** Python 3.13 is supported but requires the system lgpio library. If you experience issues, Python 3.11 or 3.12 are also recommended.
-
 Install required system packages:
 
 ```bash
 sudo apt update
-sudo apt install -y python3-pip libportaudio2 ffmpeg liblgpio-dev liblgpio1 swig
+sudo apt install -y python3 python3-venv python3-pip libportaudio2 liblgpio-dev liblgpio1 swig
 ```
+
+FFmpeg is optional in this fork. Prepare songs on a server as described in [FFmpeg offload](docs/FFMPEG_OFFLOAD.md). Install FFmpeg separately only if local non-standard audio conversion or USB webcam capture is needed.
 
 Create Python virtual environment:
 
@@ -269,6 +282,35 @@ Install required Python dependencies into the virtual environment:
 ```bash
 pip3 install -r ./requirements.txt
 ```
+
+### Optional: openWakeWord on Python 3.13
+
+On newer Raspberry Pi OS releases, `python3` may be Python `3.13`. Python 3.13
+works with Billy, but `pip` may resolve the `openwakeword` package to an older
+`0.4.x` release. Check the installed version after installing the requirements:
+
+```bash
+pip show openwakeword
+```
+
+If it reports `0.4.x` and you want to use openWakeWord, replace it with the
+newer release:
+
+```bash
+pip uninstall -y openwakeword
+pip install --upgrade onnxruntime requests scikit-learn scipy tqdm ai-edge-litert
+pip install --no-deps --upgrade openwakeword==0.6.0
+```
+
+Run `pip show openwakeword` again to confirm that version `0.6.0` is installed.
+
+Managed software updates install openWakeWord `0.6.0` from the release lock.
+When upgrading directly from an older version whose updater predates this
+workaround, the baseline assistant supervisor repairs an installed older
+openWakeWord to `0.6.0` before starting Billy. It installs the hashed package
+without resolving TFLite dependencies and skips the repair when `0.6.0` is
+already installed. If the repair fails, the web interface remains available;
+check the connection and storage, then restart Billy to retry.
 
 ---
 
@@ -390,7 +432,7 @@ Billy includes a lightweight Web UI for editing settings, debugging logs, and ma
 See **H. Systemd Services** to automatically start the web server or, to run the web server manually (from the project root):
 
 ```bash
-python3 webconfig/server.py
+./venv/bin/python webconfig/server.py
 ```
 
 Enter the your pi's hostname + .local in your browser (replace `billy` if you have set a custom hostname):
@@ -402,6 +444,8 @@ http://billy.local
 ### Example `.env` File
 
 This file is used to configure your environment, including the [OpenAI API key](https://platform.openai.com/api-keys) and (optional) mqtt settings. It can also be used to overwrite some of the default config settings (like the voice of billy) that you can find in `config.py`.
+
+**GPT-Live (optional):** Select **OpenAI GPT-Live** in API Settings to try continuous voice conversations with a separate model for reasoning and tools. It uses your existing OpenAI API key; your OpenAI project needs access to the selected models. Voice time and backend work are billed separately. Enable echo cancellation for speaking while Billy talks. Without it, Billy mutes microphone audio during his own speech to avoid hearing himself. Wake-up clips and MQTT `say` announcements use the selected GPT-Live voice. This is experimental: wording or endings may vary, so listen to generated wake-up clips before using them. Live recordings are limited to 30 seconds of output audio; longer recordings fail without playing a partial clip. Voice changes apply to the next conversation. OpenAI Realtime and xAI remain available.
 
 Note that you **must** establish billing for your API account with an available credit. In the [billing panel](https://platform.openai.com/account/billing/overview), add a payment method (under Payment Methods). After adding a payment method, add credits to your organization by clicking 'Buy credits'. You will see an API error: `The model gpt-4o-mini-realtime-preview does not exist or you do not have access to it.` otherwise.
 
@@ -416,7 +460,29 @@ MQTT_PASSWORD=<password>
 
 ## Optional overwrites
 MIC_TIMEOUT_SECONDS=5
-SILENCE_THRESHOLD=900
+MIC_TIMEOUT_TAIL_FLAP=true
+SILENCE_THRESHOLD=2000
+MIC_GAIN=max
+MIC_PREFERENCE=usbpath:1-1.3
+SPEAKER_PREFERENCE=usbpath:1-1.4
+AEC_ENABLED=false
+AEC_BARGE_IN_SNR_DB=9
+FOLLOW_UP_RETRY_LIMIT=1
+CAMERA_HARDWARE=none
+LIBCAMERA_STILL_BIN=rpicam-still
+FFMPEG_BIN=ffmpeg
+CAMERA_DEVICE_INDEX=0
+CAMERA_CAPTURE_WIDTH=1280
+CAMERA_CAPTURE_HEIGHT=720
+CAMERA_CAPTURE_TIMEOUT_SECONDS=8
+WAKE_WORD_ENABLED=false
+WAKE_WORD_BACKEND=porcupine
+WAKE_WORD_COOLDOWN_SECONDS=4.0
+PORCUPINE_ACCESS_KEY=
+WAKE_WORD_PORCUPINE_KEYWORD_PATH=hey-billy.ppn
+WAKE_WORD_PORCUPINE_SENSITIVITY=0.20
+WAKE_WORD_OPENWAKEWORD_MODEL_PATH=hey_billy.onnx
+WAKE_WORD_OPENWAKEWORD_THRESHOLD=0.50
 
 DEBUG_MODE=true
 DEBUG_MODE_INCLUDE_DELTA=false
@@ -427,11 +493,90 @@ ALLOW_UPDATE_PERSONALITY_INI=true
 **OPENAI_API_KEY**: (Required) get it from <https://platform.openai.com/api-keys>  
 **VOICE**: The OpenAI voice model to use (`alloy`, `ash`, `ballad`, `coral`, `echo`, `sage`, `shimmer`, `verse`, `marin`, or `cedar`, `ballad` is default)  
 **MQTT_\***: (Optional) used if you want to integrate Billy with Home Assistant or another MQTT broker  
-**MIC_TIMEOUT_SECONDS**: How long Billy should wait after your last mic activity before ending input  
-**SILENCE_THRESHOLD**: Audio threshold (RMS) for what counts as mic input;lower this value if Billy interrupts you too quickly, set higher if Billy doesn't respond (because he thinks you're still talking)  
+**NEWS_DEFAULT_LOCATION / NEWS_DEFAULT_COUNTRY / NEWS_DEFAULT_LANGUAGE**: (Optional) defaults for weather and regional headlines  
+**MIC_TIMEOUT_SECONDS**: How long Billy should wait after your last mic activity before ending input
+
+**MIC_TIMEOUT_TAIL_FLAP**: Flaps Billy's tail while the microphone timeout counts down. Enabled by default; Billy excludes the resulting motor noise from speech and silence detection. Set it to `false` to keep the tail still.
+
+**SILENCE_THRESHOLD**: Audio threshold (RMS) for what counts as speech. Lower this if Billy misses you; raise it if background noise keeps the conversation open. The default is `2000` on the raw `0-32768` RMS scale.
+**MIC_GAIN**: ALSA `Mic Capture Volume` applied on startup. The default is `max`, which resolves to the device's reported maximum. If you adjust mic gain in the Web UI, Billy saves the numeric value to `.env` and reuses it after restart.
+**MIC_PREFERENCE / SPEAKER_PREFERENCE**: Preferred USB mic/speaker. The Web UI stores stable USB bus-path values (for example `usbpath:1-1.3`) to survive `hw:X,Y` renumbering after reboot. Legacy name-based values are still accepted for backward compatibility.
+**AEC_ENABLED**: Enables voice interruption with acoustic echo cancellation (`false` by default).
+**AEC_BARGE_IN_SNR_DB**: Controls how strongly speech must stand out from the remaining echo before Billy accepts an interruption (`9` by default; higher values are more conservative).
+**FOLLOW_UP_RETRY_LIMIT**: Number of auto follow-up retries when Billy expects a follow-up but could not hear it clearly (or heard nothing), before ending the session (`1` default, allowed range `0..5`)  
+**CAMERA_HARDWARE**: Camera selection (`none`, `rpi_camera`, or `usb_webcam`). The Web UI **Camera Device** dropdown auto-lists detected camera options plus `None`.  
+**LIBCAMERA_STILL_BIN**: Raspberry Pi capture binary name/path (default `rpicam-still`). Billy automatically falls back to the legacy `libcamera-still` name on older Raspberry Pi OS releases, so existing configurations remain supported.
+**FFMPEG_BIN**: ffmpeg binary name/path used for USB webcam capture (default `ffmpeg`)  
+**CAMERA_DEVICE_INDEX**: Camera index (`--camera` for Pi camera, `/dev/videoX` index for USB webcams; default `0`)  
+**CAMERA_CAPTURE_WIDTH / CAMERA_CAPTURE_HEIGHT**: Capture resolution in pixels (default `1280x720`)  
+**CAMERA_CAPTURE_TIMEOUT_SECONDS**: Timeout for local camera capture command (seconds, default `8`)  
+**WAKE_WORD_ENABLED**: Enables local wake-word listening while idle (`false` by default)  
+**WAKE_WORD_BACKEND**: Local detector backend (`porcupine` or `openwakeword`)  
+**WAKE_WORD_COOLDOWN_SECONDS**: Cooldown after a detection to reduce retriggers (default `4.0`)  
+**PORCUPINE_ACCESS_KEY**: Your Porcupine AccessKey (required when `WAKE_WORD_BACKEND=porcupine`)  
+**WAKE_WORD_PORCUPINE_KEYWORD_PATH**: Porcupine keyword filename (for example `hey-billy.ppn`). Billy resolves it from `wakewords/`.  
+**WAKE_WORD_PORCUPINE_SENSITIVITY**: Porcupine sensitivity from `0.0` to `1.0` (higher is more sensitive). Default is `0.20` to reduce near-match false triggers.  
+**WAKE_WORD_OPENWAKEWORD_MODEL_PATH**: openWakeWord ONNX model filename (for example `hey_billy.onnx`). Billy resolves it from `wakewords/`.  
+**WAKE_WORD_OPENWAKEWORD_THRESHOLD**: openWakeWord score threshold from `0.0` to `1.0`. Default is `0.50`.  
 **DEBUG_MODE**: Print debug information such as OpenAI responses to the output stream  
 **DEBUG_MODE_INCLUDE_DELTA**: Also print voice and speech delta data, which can get very noisy  
 **ALLOW_UPDATE_PERSONALITY_INI**: If true, personality updates asked for by the user will be written and committed to the personality file. If false, changes to personality parameters will only affect the current running process (`true` is default)
+
+### Voice interruption
+
+To let people interrupt Billy while he is speaking, enable **Voice
+interruption** in **Hardware Settings**. Billy compares the microphone input
+with the audio being played through the speaker and applies several speech and
+echo checks before accepting an interruption.
+
+AEC is included in Billy's normal Python requirements, so it does not need a
+separate installation step. The first requirements installation may take a few
+minutes if a compatible prebuilt wheel is unavailable and the native component
+must be built. If AEC cannot start, Billy falls back to its standard
+half-duplex microphone behavior.
+
+### Wake-word setup (Porcupine)
+
+Billy supports fully local wake-word detection using Porcupine.
+The default bundled wake-word is **"Hey Billy"** (`hey-billy.ppn`).
+
+1. Create a Porcupine AccessKey at <https://console.picovoice.ai/>.
+   - Picovoice signup may require linking/signing in with a GitHub account.
+   - If you do not have one yet, create one first at <https://github.com/signup>.
+2. Place a `.ppn` keyword file in `wakewords/` (or upload it via Web UI, which stores it there automatically).
+3. In the Web UI, open **Wake-word Settings** and:
+   - Enable wake-word
+   - Paste your `PORCUPINE_ACCESS_KEY`
+   - Select the keyword file from the dropdown
+   - Save settings
+4. Restart Billy (or restart service) and test the keyword.
+
+Notes:
+- `WAKE_WORD_PORCUPINE_KEYWORD_PATH` stores only the filename (for example `hey-billy.ppn`).
+- Billy resolves that filename automatically from `wakewords/`.
+- A default bundled keyword file is included: `hey-billy.ppn` (Hey Billy).
+- You can create your own custom wake-word in Picovoice and upload/select that `.ppn` instead.
+
+### Wake-word setup (openWakeWord)
+
+Billy also supports fully local wake-word detection using `openWakeWord`.
+
+1. Install the updated requirements so `openwakeword` and `onnxruntime` are available.
+   - If `pip show openwakeword` reports `0.4.x`, run the manual install workaround from **G. Python Setup** first so Billy uses `openwakeword 0.6.0`.
+2. Place your `.onnx` wake-word model in `wakewords/`.
+3. In the Web UI, open **Wake-word Settings** and:
+   - Enable wake-word
+   - Select the `openWakeWord` backend
+   - Choose the ONNX model from the dropdown
+   - Adjust the threshold if needed
+   - Save settings
+4. Restart Billy (or restart service) and test the model.
+
+Notes:
+- `WAKE_WORD_OPENWAKEWORD_MODEL_PATH` stores only the filename (for example `hey_billy.onnx`).
+- Billy resolves that filename automatically from `wakewords/`.
+- The bundled `wakewords/hey_billy.onnx` model can be selected directly.
+- If you are using local ONNX preprocessing support models, place `melspectrogram.onnx` and `embedding_model.onnx` in `wakewords/openwakeword/`.
 
 ### Example `persona.ini` File
 
@@ -603,6 +748,95 @@ Behind the scenes:
 
 ---
 
+# Wi-Fi setup from the physical button
+
+Hold Billy's button continuously for **10 seconds** to open the
+**Billy_Bassistant** setup access point, even when Billy is already connected to
+Wi-Fi. This switches Billy away from the current wireless connection. Connect
+your phone or computer to Billy_Bassistant and complete Wi-Fi setup as usual.
+Saving Wi-Fi connects Billy to the network and closes setup mode without rebooting.
+Reconnect your phone or computer to your home Wi-Fi to open Billy’s web interface again.
+Saved network credentials remain available until you change them in setup.
+Short presses retain their normal session controls.
+
+If Billy's normal web interface cannot open, the setup page can show a recovery
+screen instead. You can also open `/repair/` at the same address shown by the setup
+page. Opening recovery does not require internet access or a recovery code;
+downloading software or missing components does require an internet connection.
+
+The ten-second button action works while Billy is running. With the built-in
+Wi-Fi setup enabled, Billy also opens its setup hotspot at startup if it has no
+active Wi-Fi connection, even if the assistant cannot start. If the connection is
+lost later and setup does not appear, restart Billy to run the connection check again.
+
+---
+
+# Software updates and recovery
+
+Open [Billy's settings](http://billy.local/settings) while connected to the same
+network as Billy. If you chose a different hostname, use that address instead.
+The options below are available on versions that include the recovery features.
+
+### Update Billy
+
+Under **Settings → Software Version**, you can see the installed version, read
+release notes and install an available update. Billy checks the components it
+needs before switching to the new version. Audio and conversations may pause
+during installation. Keep Billy powered on and connected to the internet until
+the update finishes.
+
+In **Settings → Advanced Settings → Software updates**, choose **Stable
+(recommended)**, **Release Candidate**, or **Beta**. Release Candidate also includes
+stable releases; Beta includes all three. **Release Candidate and Beta are for
+advanced users only** and may contain bugs or unfinished features. Changing this
+choice affects future update offers; it does not install or downgrade software.
+Your previous Release Candidate preference is kept when upgrading.
+
+### Check system components
+
+Go to **Settings → Advanced Settings → System components**. If everything is
+ready, you will see **All system components are installed.** No action is needed.
+
+If components need attention, use the suggested **Install**, **Update**, **Repair**
+or **Set up components** button. Follow the progress and result in the interface. This repairs components Billy
+needs without resetting your settings or selecting a different Billy version.
+It does not upgrade Raspberry Pi OS.
+
+### Reinstall or restore a previous version
+
+Go to **Settings → Advanced Settings → Recovery & reset → Open recovery**.
+The recovery options show which software versions are available:
+
+- **Reinstall** installs the current version again.
+- **Restore** returns to a previously saved version, when one is available.
+
+These software actions preserve your settings, profiles and memories. Restoring
+Billy's software does not roll back system-component changes. Resetting settings
+is a separate action in the same window; select only the items you want to reset.
+
+### If Billy cannot start
+
+The web interface can remain available even when the assistant cannot start.
+In **Debug**, choose **Bluetooth** to follow connection and audio logs
+(including PipeWire and WirePlumber) without SSH. **All services** combines them
+with Billy and the web interface. Logs update while the panel is open;
+**Clear view** clears only the display. For detailed Billy audio timing, choose
+**Verbose** and apply it (Billy restarts). Return to **Info** after testing.
+This setting does not change the logging level of the system audio services.
+
+Follow the notification: **Open Debug** shows startup errors, while
+**Open .env editor** helps with configuration problems. The editor lets you inspect
+available backups or a preserved damaged configuration before saving any changes.
+
+If the normal interface also fails to start, open
+[Billy's recovery screen](http://billy.local/repair/). It provides software recovery,
+configuration recovery and system-component repair without needing to log in to
+the Raspberry Pi. It is also accessible through Billy's setup hotspot as described
+above. If recovery reports a problem it cannot fix, keep the error message and
+contact support before resetting your settings or reflashing the SD card.
+
+---
+
 # Future Ideas & Bug report
 
 Have a feature request or found a bug?  
@@ -648,6 +882,6 @@ Pull requests are welcome! If you have an idea for a new feature, bug fix, or im
 
 Enjoying the project? Feel free to leave a small tip, totally optional, but much appreciated!
 
-![Paypal](./webconfig/static/images/qrcode.png)
+![Paypal](./application/webconfig/static/images/qrcode.png)
 
 https://paypal.me/thomkoopman050
