@@ -362,3 +362,50 @@ B12.5b remains failed on old source until then. Retest idle/active/cancelled
 announcement, normal AI after, authenticated/anonymous broker and reconnect.
 Existing retained native-command replay protection remains a separate open risk.
 B11 managed deployment remains pending.
+
+### B12 candidate retest and provisional mitigation (December 6, 2026)
+
+Canary update to candidate 4a51cd229daaaa257d7a5825dc59d33bc90721bf
+was instructed and subsequent owner-reported tests were performed after
+redeployment; the running SHA was not independently captured in the supplied
+device logs. CI run 47723786885 passed the regression gate, UI and both
+Python 3.13 architectures (1730 passed, 20 warnings each). Earlier run
+47719950393 failed 17 existing test cases due to fixture incompatibilities;
+the corrective test-only commit restored coverage without skips.
+
+| Case | Owner-reported result / scope |
+|---|---|
+| B12.1a | PASS anonymous MQTT connection and interaction after update |
+| B12.1b | Authenticated connection on updated candidate pending |
+| B12.5a | PASS standby announcement |
+| B12.5b | FAIL approved interruption behavior; active AI not interrupted; prolonged session and tail motion observed |
+| B12.5c | PASS physical button interruption |
+| B12.5d | Initial FAIL: conversation starts but does not terminate; diagnostic retests below pass with mitigation |
+| B12.5e | Repeated-announcement acceptance pending |
+| B12.5f | PASS: announcement ignored during music; owner accepts preserving active song |
+| DIAG-B12-001 | PASS normal physical-button conversation terminates after five seconds of inactivity; final RMS 161.7 |
+| DIAG-B12-002 | PASS HA Listen starts conversation; automatic timeout and mic closure observed; final RMS 11.3 |
+| DIAG-B12-003 | Conditional PASS: SAY ignored during active conversation, eventual automatic termination and mic closure; final RMS 89.0. Owner provisionally accepts ignored announcement, not a verified interruption implementation |
+
+**D-B12-004 / OI-B12-004: OPEN, mitigation provisionally accepted by owner.**
+Disable microphone-timeout tail animation on the affected canary
+(MIC_TIMEOUT_TAIL_FLAP=false). Retain existing microphone sensitivity and
+AEC calibration. Do not change global defaults, GPIO, song animation,
+AEC DSP or UAME. Repeated tail motion during timeout countdown and repeated
+above-threshold microphone activity suggest mechanical-acoustic feedback;
+the exact causal chain and generality across hardware remain unproven.
+Revisit motor-noise isolation, the existing short motor-noise guard and
+timeout/voice-detection behavior with controlled, bounded tests. Restore
+timeout tail animation only if it can be verified not to prolong a session
+or trigger false user turns. Do not run prolonged uncontrolled motor tests.
+
+D-B12-003: mitigated for tested automatic termination paths, not root-cause
+closed. Repeated barge-in confirmations also appeared during the third
+diagnostic; whether actual user speech was present is not established.
+D-B12-002 remains open: expected interruption was not demonstrated, and
+no final architecture change to busy-SAY rejection is authorized here.
+Do not infer explicit SAY rejection logic from the observed behavior alone.
+D-B12-001 anonymous broker correction accepted; authenticated retest remains
+outstanding. Continue B12/B13 remaining tests before B11 managed deployment.
+Keep MQTT and HA optional; retain device-local configuration and private logs
+outside Git. This record changes no application behavior or release status.
