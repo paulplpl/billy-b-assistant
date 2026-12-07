@@ -409,3 +409,36 @@ D-B12-001 anonymous broker correction accepted; authenticated retest remains
 outstanding. Continue B12/B13 remaining tests before B11 managed deployment.
 Keep MQTT and HA optional; retain device-local configuration and private logs
 outside Git. This record changes no application behavior or release status.
+
+### B12 remaining native MQTT checks (owner-reported)
+
+| Case | Result |
+|---|---|
+| B12.2 | PASS: changing MQTT_DEVICE_ID produces a new namespace on the same canary; simultaneous independent devices not tested |
+| B12.3 | PASS: state and mood telemetry |
+| B12.5e | PASS: repeated ordinary plain-text announcements; JSON payload repetition not separately tested |
+| B12.7 | PASS: broker restart and MQTT recovery |
+| B12.8 | PASS: independent local operation during broker interruption |
+
+The new namespace showed the previous last-song value and mood. Source review
+confirms that song_manager persists last-song state in state/last_song.json
+independently of MQTT_DEVICE_ID; mqtt.on_connect republishes this value
+with retain=True under the current namespace. Changing the identifier on
+one installation is not a reset of device-local history. No cross-device
+state leakage is demonstrated by this test. Previous namespace/discovery
+entries may persist on the broker after renaming; clean up only confirmed
+obsolete retained entries, not an active device's topics. Do not reset
+device history or alter the persistence model for this observation.
+Separate simultaneous-device isolation and stale discovery cleanup are
+not qualified by this rename test.
+
+B12 native MQTT is provisionally accepted for the exercised canary scope:
+plain-text SAY from standby, button cancellation, song priority, namespace,
+telemetry, remote Listen/song, anonymous connection and broker recovery.
+Authenticated MQTT retest on the updated candidate remains pending.
+D-B12-002 remains open (active-conversation interruption not demonstrated);
+D-B12-003 mitigated and OI-B12-004 open with owner-accepted canary
+configuration workaround. Retained native-command replay protection remains
+a separate open risk. No new runtime changes, production release or
+managed deployment approval. B13.2 direct HA API integration remains
+to be tested separately from MQTT discovery/control; B11 remains pending.
