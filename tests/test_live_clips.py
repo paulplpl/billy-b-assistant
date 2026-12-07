@@ -6,6 +6,7 @@ import importlib
 import json
 import struct
 import sys
+import threading
 import wave
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -328,26 +329,38 @@ def say_runtime(clips, monkeypatch):
     config.REALTIME_AI_PROVIDER = 'gpt-live'
     playback = SimpleNamespace(
         ensure_playback_worker_started=Mock(),
-        playback_done_event=asyncio.Event(),
-        playback_queue=Mock(),
+        playback_done_event=threading.Event(),
+        playback_queue=SimpleNamespace(wait=AsyncMock(return_value=True), put=Mock()),
+        _media_admission_lock=threading.Lock(),
+        PlaybackError=RuntimeError,
+        stop_playback=Mock(),
+        clear_pending_motion=Mock(),
+        begin_aec_playback_generation=Mock(return_value=11),
     )
-    monkeypatch.setitem(sys.modules, 'isolated_core.audio', playback)
     mode = SimpleNamespace(active=Mock(return_value=False))
-    monkeypatch.setitem(
-        sys.modules, 'isolated_core.bluetooth', SimpleNamespace(mode=mode)
-    )
     persona = SimpleNamespace(get_current_persona_voice=Mock(return_value='vesper'))
-    monkeypatch.setitem(
-        sys.modules,
-        'isolated_core.persona_manager',
-        SimpleNamespace(persona_manager=persona),
-    )
     session_factory = Mock()
-    monkeypatch.setitem(
-        sys.modules,
-        'isolated_core.session_manager',
-        SimpleNamespace(BillySession=session_factory),
+    button = SimpleNamespace(
+        begin_literal_announcement=Mock(side_effect=lambda: not mode.active()),
+        announcement_cancelled=Mock(side_effect=lambda: mode.active()),
+        announcement_displaced=Mock(side_effect=lambda: mode.active()),
+        finish_literal_announcement=Mock(),
+        request_session_start=Mock(),
     )
+    motors = Mock()
+    publish = Mock()
+    boundaries = {
+        'audio': playback,
+        'button': button,
+        'bluetooth': SimpleNamespace(mode=mode),
+        'persona_manager': SimpleNamespace(persona_manager=persona),
+        'session_manager': SimpleNamespace(BillySession=session_factory),
+        'movements': SimpleNamespace(stop_all_motors=motors),
+        'mqtt': SimpleNamespace(mqtt_publish=publish),
+    }
+    for name, boundary in boundaries.items():
+        monkeypatch.setitem(sys.modules, 'isolated_core.' + name, boundary)
+        monkeypatch.setattr(clips.isolated.package, name, boundary, raising=False)
     realtime = importlib.import_module('isolated_core.providers.realtime')
     provider_lookup = Mock(return_value=clips.provider)
     monkeypatch.setattr(
@@ -361,6 +374,9 @@ def say_runtime(clips, monkeypatch):
         persona=persona,
         session_factory=session_factory,
         provider_lookup=provider_lookup,
+        button=button,
+        motors=motors,
+        publish=publish,
     )
 
 
@@ -383,8 +399,14 @@ def test_mqtt_literal_say_uses_profile_voice_in_native_live_recording(
     assert 'Het eten is klaar.' in line and 'wake-up' not in line
     assert 'no added words' in session['instructions']
     runtime.provider_lookup.assert_called_once_with('gpt-live')
-    runtime.playback.playback_queue.put.assert_called_once_with(expected)
+    runtime.playback.playback_queue.put.assert_called_once_with(
+        ("announcement", expected, 11)
+    )
     runtime.session_factory.assert_not_called()
+    runtime.button.request_session_start.assert_not_called()
+    runtime.button.begin_literal_announcement.assert_called_once_with()
+    runtime.button.finish_literal_announcement.assert_called_once_with()
+    runtime.publish.assert_called_once_with("billy/state", "speaking")
     assert ws.closed and ws.sent[-1]['type'] == 'session.close'
 
 
@@ -410,17 +432,27 @@ def test_say_respects_bluetooth_ownership_before_and_after_recording(
 ):
     if stage == 'before':
         say_runtime.mode.active.return_value = True
-    else:
-        say_runtime.mode.active.side_effect = [False, True]
-    clips.provider.generate_audio_clip = AsyncMock(return_value=b'pcm')
+    async def generate(**kwargs):
+        # Ownership changes during the real await, not at an arbitrary
+        # number of calls to active(); admission now checks it several times.
+        if stage == 'during':
+            say_runtime.mode.active.return_value = True
+        return pcm(900, 0.1)
+    clips.provider.generate_audio_clip = AsyncMock(side_effect=generate)
     asyncio.run(say_runtime.module.say('Hello'))
     if stage == 'before':
         clips.provider.generate_audio_clip.assert_not_awaited()
         say_runtime.playback.ensure_playback_worker_started.assert_not_called()
+        say_runtime.button.begin_literal_announcement.assert_not_called()
+        say_runtime.button.finish_literal_announcement.assert_not_called()
     else:
         clips.provider.generate_audio_clip.assert_awaited_once()
+        say_runtime.button.finish_literal_announcement.assert_called_once_with()
+        # The displaced announcement must not flush the phone's output.
+        say_runtime.playback.stop_playback.assert_not_called()
     say_runtime.playback.playback_queue.put.assert_not_called()
     say_runtime.session_factory.assert_not_called()
+    say_runtime.button.request_session_start.assert_not_called()
 
 
 @pytest.mark.parametrize('failure', ['error', 'timeout', 'too_long'])
@@ -443,12 +475,15 @@ def test_failed_live_say_never_plays_partial_audio_or_changes_voice(
     clips.provider._connect_websocket.assert_awaited_once()
     assert ws.sent[0]['session']['audio']['output']['voice'] == 'vesper'
     assert ws.closed
+    say_runtime.button.finish_literal_announcement.assert_called_once_with()
+    say_runtime.button.request_session_start.assert_not_called()
 
 
 @pytest.mark.parametrize('name,voice', [('openai', 'ballad'), ('xai', 'Ara')])
 def test_say_keeps_configured_non_live_provider(clips, say_runtime, name, voice):
     clips.isolated.config.REALTIME_AI_PROVIDER = name
-    provider = SimpleNamespace(generate_audio_clip=AsyncMock(return_value=b'pcm'))
+    expected = pcm(700, 0.1)
+    provider = SimpleNamespace(generate_audio_clip=AsyncMock(return_value=expected))
     say_runtime.provider_lookup.return_value = provider
     say_runtime.persona.get_current_persona_voice.return_value = voice
     asyncio.run(say_runtime.module.say('Hello'))
@@ -456,5 +491,9 @@ def test_say_keeps_configured_non_live_provider(clips, say_runtime, name, voice)
     call = provider.generate_audio_clip.call_args.kwargs
     assert call['voice'] == voice and call['prompt'] == 'Hello'
     assert call['strict_literal'] is True
-    say_runtime.playback.playback_queue.put.assert_called_once_with(b'pcm')
+    say_runtime.playback.playback_queue.put.assert_called_once_with(
+        ("announcement", expected, 11)
+    )
     say_runtime.session_factory.assert_not_called()
+    say_runtime.button.request_session_start.assert_not_called()
+    say_runtime.button.finish_literal_announcement.assert_called_once_with()

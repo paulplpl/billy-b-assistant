@@ -440,11 +440,12 @@ def test_realtime_active_session_dispatch_is_unchanged(controls, source, kwargs)
         bluetooth_controls=controls,
         logger=Mock(),
         is_active=True,
+        audio=SimpleNamespace(announcement_active=threading.Event()),
         _handle_active_session_button_press=Mock(),
     )
     button = definitions(
         "application/core/button.py",
-        ["trigger_session_start"],
+        ["trigger_session_start", "announcement_in_progress"],
         {**ns, "_shutdown_requested": threading.Event()},
     )
     assert button.trigger_session_start(source) is False
@@ -452,6 +453,45 @@ def test_realtime_active_session_dispatch_is_unchanged(controls, source, kwargs)
         ns["_handle_active_session_button_press"].assert_not_called()
     else:
         ns["_handle_active_session_button_press"].assert_called_once_with(**kwargs)
+
+
+@pytest.mark.parametrize("source,cancels", [
+    ("button", True), ("button-double", True), ("wake-word", False), ("mqtt", False),
+])
+def test_announcement_reserves_button_and_remote_session_admission(controls, source, cancels):
+    active = threading.Event()
+    active.set()
+    cancelled = threading.Event()
+    audio = SimpleNamespace(announcement_active=active, stop_playback=Mock())
+    motors = Mock()
+    normal_dispatch = Mock()
+    button = definitions(
+        "application/core/button.py",
+        ["trigger_session_start", "announcement_in_progress"],
+        dict(
+            bluetooth_mode=controls.mode,
+            bluetooth_controls=controls,
+            logger=Mock(),
+            is_active=False,
+            audio=audio,
+            _announcement_cancel=cancelled,
+            _shutdown_requested=threading.Event(),
+            stop_all_motors=motors,
+            _handle_active_session_button_press=normal_dispatch,
+        ),
+    )
+    assert button.trigger_session_start(source) is False
+    assert cancelled.is_set() is cancels
+    if cancels:
+        audio.stop_playback.assert_called_once_with()
+        motors.assert_called_once_with()
+    else:
+        audio.stop_playback.assert_not_called()
+        motors.assert_not_called()
+    # Reservation is held until the SAY worker finishes; a button must not
+    # start another microphone-owning session while the old PCM drains.
+    assert active.is_set()
+    normal_dispatch.assert_not_called()
 
 
 def connect_real_watcher(c, monkeypatch):
