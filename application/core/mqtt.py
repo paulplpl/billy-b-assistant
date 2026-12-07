@@ -40,7 +40,7 @@ _extra_topics_lock = threading.Lock()
 
 
 def mqtt_available():
-    return all([MQTT_HOST, MQTT_PORT, MQTT_USERNAME, MQTT_PASSWORD])
+    return bool(MQTT_HOST and MQTT_PORT and (MQTT_USERNAME or not MQTT_PASSWORD))
 
 
 # Entities that need Billy's own AI (Say, Mood) follow this availability topic.
@@ -113,7 +113,8 @@ def _mqtt_worker():
     loop_started = False
     try:
         client = mqtt.Client()
-        client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD)
+        if MQTT_USERNAME:
+            client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD or None)
         client.on_connect = on_connect
         client.on_disconnect = on_disconnect
         client.on_message = on_message
@@ -160,6 +161,9 @@ def _mqtt_worker():
 def start_mqtt():
     """Start at most one MQTT owner; shutdown is terminal for this process."""
     global _mqtt_thread
+    if MQTT_HOST and MQTT_PASSWORD and not MQTT_USERNAME:
+        logger.warning("MQTT_PASSWORD requires MQTT_USERNAME; MQTT disabled.")
+        return
     if not mqtt_available():
         logger.info("MQTT not configured, skipping.")
         return
@@ -584,7 +588,7 @@ def mqtt_start_listening():
         )
         return
 
-    if button_mod.is_active:
+    if button_mod.is_active or button_mod.announcement_in_progress():
         return
 
     if not button_mod._session_start_lock.acquire(blocking=False):
@@ -592,6 +596,9 @@ def mqtt_start_listening():
         return
 
     try:
+        if button_mod.announcement_in_progress():
+            button_mod._session_start_lock.release()
+            return
         if button_mod.session_thread and button_mod.session_thread.is_alive():
             button_mod.session_thread.join(timeout=2.0)
             if button_mod.session_thread.is_alive():

@@ -66,6 +66,9 @@ _playback_start_lock = threading.Lock()
 _playback_output_latency_seconds = 0.0
 last_played_time = time.time()
 song_mode = False
+# Short literal announcements reserve the native renderer, not a second stream.
+announcement_active = threading.Event()
+_media_admission_lock = threading.Lock()
 beat_length = 0.5
 compensate_tail_beats = 0.0
 # Drum-triggered tail-flap beat tracking, read/written by the persistent
@@ -1176,7 +1179,12 @@ async def play_song(song_name, interrupt_event=None):
         return
 
     BPM = metadata["bpm"]
-    my_generation = begin_song_generation()
+    with _media_admission_lock:
+        if announcement_active.is_set():
+            logger.info("Ignoring song request during a literal announcement.")
+            return
+        my_generation = begin_song_generation()
+        audio.song_mode = True
     reset_for_new_song()
     mixed_session = MotionSession(24000) if mixed_only else None
     song_manager.set_last_song(actual_song_name)
@@ -1203,7 +1211,6 @@ async def play_song(song_name, interrupt_event=None):
         audio.beat_length *= 2
 
     # Start the playback worker, passing the schedule
-    audio.song_mode = True
     ensure_playback_worker_started(CHUNK_MS)
 
     # led_color is one of three things: empty/unset -> default rainbow, the

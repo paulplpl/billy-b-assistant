@@ -13,7 +13,7 @@ from . import audio, config, session_events
 from .bluetooth import controls as bluetooth_controls
 from .bluetooth import mode as bluetooth_mode
 from .logger import logger
-from .movements import move_head, move_tail
+from .movements import move_head, move_tail, stop_all_motors
 from .status_led import (
     flash_status_led_state,
     get_status_led_state,
@@ -121,6 +121,8 @@ _shutdown_requested = threading.Event()
 _setup_monitor_thread = None
 _session_start_lock = threading.Lock()  # Lock to prevent concurrent session starts
 _session_stop_lock = threading.Lock()  # Serializes stops requested from outside
+_announcement_cancel = threading.Event()
+_announcement_displaced = threading.Event()
 
 # Session lifecycle bookkeeping for core.session_events listeners. Every
 # session that starts gets exactly one session_ended, whichever way it ends.
@@ -201,7 +203,7 @@ def _is_wakeword_paused() -> bool:
         # session thread that is still tearing down idles here instead of
         # colliding on ALSA (-9985).
         return True
-    if is_active:
+    if announcement_in_progress() or is_active:
         return True
     if _session_start_lock.locked():
         return True
@@ -450,6 +452,81 @@ def _stop_active_session():
     is_active = False  # Ensure this is always set after stopping
 
 
+def announcement_in_progress():
+    return audio.announcement_active.is_set()
+
+
+def announcement_cancelled():
+    return (
+        _announcement_cancel.is_set()
+        or _shutdown_requested.is_set()
+        or bluetooth_mode.active()
+    )
+
+
+def announcement_displaced():
+    return _announcement_displaced.is_set() or bluetooth_mode.active()
+
+
+def begin_literal_announcement():
+    """Reserve the native session path; fail closed if old capture cannot exit.
+
+    Called only by the SAY worker, never the MQTT network callback.
+    Do not detach a still-running AI thread to make room for an announcement.
+    """
+    with audio._media_admission_lock:
+        if (
+            announcement_in_progress()
+            or _shutdown_requested.is_set()
+            or bluetooth_mode.active()
+            or audio.song_mode
+        ):
+            return False
+        _announcement_cancel.clear()
+        _announcement_displaced.clear()
+        audio.announcement_active.set()
+
+    locked = False
+    ready = False
+    try:
+        old_thread = session_thread
+        old_session = session_instance
+        request_session_stop("mqtt-announcement")
+        if (
+            (old_thread is not None and old_thread.is_alive())
+            or (session_thread is not None and session_thread.is_alive())
+            or getattr(getattr(old_session, "mic_manager", None), "mic_running", False)
+            or announcement_cancelled()
+        ):
+            logger.warning("Cannot safely announce: previous audio owner has not released.")
+            return False
+        locked = _session_start_lock.acquire(blocking=False)
+        if not locked:
+            logger.warning("Cannot safely announce: session start is still in progress.")
+            return False
+        # The start lock excludes button and MQTT session creation until finish.
+        _pause_wakeword_listener()
+        audio.stop_playback()
+        stop_all_motors()
+        ready = not announcement_cancelled()
+        return ready
+    finally:
+        if not ready:
+            if locked:
+                _session_start_lock.release()
+            audio.announcement_active.clear()
+            if not _shutdown_requested.is_set() and not bluetooth_mode.active():
+                _resume_wakeword_listener()
+
+
+def finish_literal_announcement():
+    """Release reservation after generation/render/cleanup, even on failure."""
+    _session_start_lock.release()
+    audio.announcement_active.clear()
+    if not _shutdown_requested.is_set() and not announcement_displaced():
+        resume_after_takeover()
+
+
 def stop_for_takeover(reason: str = "bluetooth"):
     """Hand the audio path to another mode as fast as the session allows.
 
@@ -476,6 +553,14 @@ def stop_for_takeover(reason: str = "bluetooth"):
     # once the mode flag is set, but only after it next checks, and this waits
     # for it to actually let go of the device.
     _pause_wakeword_listener()
+
+    if announcement_in_progress():
+        # The new external owner takes priority. Retire any announcement
+        # generation before it can enqueue more audio or perform late cleanup.
+        _announcement_displaced.set()
+        _announcement_cancel.set()
+        audio.stop_playback()
+        stop_all_motors()
 
     if not (is_active or bool(session_thread and session_thread.is_alive())):
         return False
@@ -621,6 +706,13 @@ def trigger_session_start(
         )
         return False
 
+    if announcement_in_progress():
+        if source in {"button", "button-double"}:
+            _announcement_cancel.set()
+            audio.stop_playback()
+            stop_all_motors()
+        return False
+
     bluetooth_controls.clear_resume()
     if is_active:
         if source == "button":
@@ -635,6 +727,8 @@ def trigger_session_start(
 
     # Use lock to prevent concurrent session starts (but allow interruption above)
     if not _session_start_lock.acquire(blocking=False):
+        if announcement_in_progress():
+            return False
         # Recovery path: if no active session is running, try to clear a stale lock/thread.
         if not is_active:
             logger.warning(
@@ -677,6 +771,9 @@ def trigger_session_start(
             return False
 
     try:
+        if announcement_in_progress():
+            _session_start_lock.release()
+            return False
         _pause_wakeword_listener()
 
         # Ensure previous session thread is fully finished before starting new one
@@ -728,7 +825,7 @@ def trigger_session_start(
         _set_persona(persona)
         my_session_id = _open_session_events(source)
 
-        if song or config.RUN_MODE == "song":
+        if song or (config.RUN_MODE == "song" and not opening):
             logger.info(
                 f"{source} trigger received: playing {song}."
                 if song

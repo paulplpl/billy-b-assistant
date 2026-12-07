@@ -119,6 +119,8 @@ def validate_values(values, lines):
                 raise ValueError
         except (TypeError, ValueError, OverflowError):
             raise ConfigError(f'Invalid value for {label}') from None
+    if values.get('MQTT_HOST') and values.get('MQTT_PASSWORD') and not values.get('MQTT_USERNAME'):
+        raise ConfigError('MQTT_PASSWORD requires MQTT_USERNAME')
     try:
         resolve_gpio(values, default_device=default_device())
         update_repository(values)

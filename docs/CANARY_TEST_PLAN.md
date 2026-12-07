@@ -342,3 +342,23 @@ CP-01A permits environment preparation only. CP-01B permits baseline bench
 tests, not field rollout. Full secret-history review, C06 release identity
 hardening, branch protections, bootstrap and rollback, and Sendspin
 implementation/qualification remain gates before a production release.
+
+## B12/B13 — native MQTT and Home Assistant (in progress)
+
+Owner-reported on the prior canary application: MQTT connection after both
+credentials were populated; HA discovery, entity state and remote song control
+(B13.1.1–3) passed; B12.4 remote Listen/stop and B12.6 song passed. Last-song
+publication passed; full mood/state, namespace, reconnect/offline and direct
+HA API tests pending. B12.5a one-shot idle SAY passed; B12.5b during AI failed:
+announcement entered the conversation, repeated mic-timeout resets and mouth
+flapping persisted. D-B12-002 ownership defect confirmed; D-B12-003/004
+prolonged mic activity and motion reproduced, exact causal chain unproven.
+Owner approved native session teardown, single announcement, no mic/auto-resume.
+D-B12-001: prior code required nonempty username AND password even for anonymous
+broker. Owner approved optional authentication: host enables MQTT, credentials
+optional, password without username invalid. No actual broker credentials or
+private address recorded. Candidate fixes require CI and physical retest;
+B12.5b remains failed on old source until then. Retest idle/active/cancelled
+announcement, normal AI after, authenticated/anonymous broker and reconnect.
+Existing retained native-command replay protection remains a separate open risk.
+B11 managed deployment remains pending.

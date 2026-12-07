@@ -112,3 +112,17 @@ physical qualification. Revisit after standalone playback/arbitration works.
    Multiroom and OI-C05-001 are not prerequisites.
 
 Documentation only; no implementation or device behavior changed by this revision.
+
+## Owner-approved refinement: literal MQTT announcements (B12.5)
+
+Non-interactive native SAY preempts the current AI conversation, waits for
+capture/session teardown and old PCM drain, then renders one literal clip
+using the existing playback worker and motor scheduler. Hold native session
+admission and suspend wake-word capture until completion. No automatic AI
+resume or mic opening during playback. Abort rather than detach a still-live
+session; preserve native Bluetooth priority, physical stop and process
+shutdown. Reject local songs during the announcement, and ignore announcements
+while a song is active; song-versus-announcement priority was not specified
+by the owner, so preserve the active song. Interactive SAY uses the native
+tracked session entry point, not an independent microphone-owning session.
+No DSP/AEC/threshold changes. Physical acceptance remains pending.

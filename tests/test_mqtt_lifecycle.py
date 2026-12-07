@@ -318,3 +318,31 @@ def test_say_is_ignored_before_a_device_rings_in_home_assistant_mode(
     m.on_message(client, None, message)
     assert handles.called is (provider != 'home-assistant')
     m.stop_mqtt()
+
+
+@pytest.mark.parametrize(
+    ("username", "password", "expected"),
+    [("", "", None), ("test", "", ("test", None)), ("test", "secret", ("test", "secret"))],
+)
+def test_optional_mqtt_credentials(runtime, monkeypatch, username, password, expected):
+    m, client = runtime.module, runtime.client
+    monkeypatch.setattr(m, "MQTT_USERNAME", username)
+    monkeypatch.setattr(m, "MQTT_PASSWORD", password)
+    assert m.mqtt_available()
+    m.start_mqtt()
+    assert client.ready.wait(1)
+    if expected is None:
+        client.username_pw_set.assert_not_called()
+    else:
+        client.username_pw_set.assert_called_once_with(*expected)
+
+
+@pytest.mark.parametrize(("host", "username", "password"), [("", "", ""), ("offline.test", "", "secret")])
+def test_invalid_or_disabled_mqtt_does_not_connect(runtime, monkeypatch, host, username, password):
+    m = runtime.module
+    monkeypatch.setattr(m, "MQTT_HOST", host)
+    monkeypatch.setattr(m, "MQTT_USERNAME", username)
+    monkeypatch.setattr(m, "MQTT_PASSWORD", password)
+    assert not m.mqtt_available()
+    m.start_mqtt()
+    runtime.factory.assert_not_called()

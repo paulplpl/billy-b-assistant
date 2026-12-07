@@ -19,12 +19,15 @@ def _classify_kind(text: str) -> tuple[Literal["prompt", "literal", "raw"], str]
 
 async def say(text: str, *, interactive: bool | None = None):
     # 🔁 Lazy import to avoid: session -> mqtt -> say -> session
-    from . import audio
+    import asyncio
+
+    from . import audio, button
+    from .logger import logger
+    from .movements import stop_all_motors
     from .bluetooth import mode as bluetooth_mode
     from .config import CHUNK_MS, REALTIME_AI_PROVIDER, TEXT_ONLY_MODE
     from .persona_manager import persona_manager
     from .providers.realtime import voice_provider_registry
-    from .session_manager import BillySession
 
     if bluetooth_mode.active():
         # Both branches below reach the audio hardware: the literal fast path
@@ -67,71 +70,68 @@ async def say(text: str, *, interactive: bool | None = None):
             "🗣️",
         )
 
-    # MQTT "say" sessions don't play the wake-up clip, so ensure the
-    # playback gate is open; otherwise run_stream can block indefinitely.
-    if not TEXT_ONLY_MODE:
-        audio.ensure_playback_worker_started(CHUNK_MS)
-        audio.playback_done_event.set()
-
-    # Fast path: strict literal announce without opening conversational session.
+    # The literal path uses the existing output worker without ever opening
+    # an AI conversation or microphone. Hold native session admission until
+    # the final PCM write is accounted for, not merely until it is queued.
     if kind == "literal" and interactive is False:
-        provider = voice_provider_registry.get_provider(REALTIME_AI_PROVIDER)
-        voice = persona_manager.get_current_persona_voice()
-        clip = await provider.generate_audio_clip(
-            prompt=cleaned,
-            voice=voice,
-            instructions=(
-                "Speak the provided text exactly as written, with no added words "
-                "before or after."
-            ),
-            strict_literal=True,
-        )
-        # Generation can take several seconds. A phone may have taken over
-        # during that await; never inject an announcement into Bluetooth audio.
-        if bluetooth_mode.active():
-            logger.info("Skipping SAY playback: Bluetooth audio took over.", "🔕")
+        if TEXT_ONLY_MODE:
+            logger.info("Ignoring literal SAY in text-only mode.")
             return
-        audio.playback_queue.put(clip)
+        if not await asyncio.to_thread(button.begin_literal_announcement):
+            logger.info("Ignoring literal SAY: audio path is busy.")
+            return
+        try:
+            await audio.playback_queue.wait(timeout=3.0, cancelled=button.announcement_cancelled)
+            if button.announcement_cancelled():
+                return
+            stop_all_motors()
+            audio.ensure_playback_worker_started(CHUNK_MS)
+            audio.playback_done_event.set()
+            provider = voice_provider_registry.get_provider(REALTIME_AI_PROVIDER)
+            voice = persona_manager.get_current_persona_voice()
+            clip = await asyncio.wait_for(
+                provider.generate_audio_clip(
+                    prompt=cleaned,
+                    voice=voice,
+                    instructions=(
+                        "Speak the provided text exactly as written, with no added words "
+                        "before or after."
+                    ),
+                    strict_literal=True,
+                ),
+                timeout=30.0,
+            )
+            if button.announcement_cancelled():
+                return
+            from .mqtt import mqtt_publish
+
+            mqtt_publish("billy/state", "speaking")
+            generation = audio.begin_aec_playback_generation()
+            # Recheck after generation claim: a BT takeover invalidates it.
+            if button.announcement_cancelled():
+                return
+            audio.playback_queue.put(("tts", clip, generation))
+            await audio.playback_queue.wait(cancelled=button.announcement_cancelled)
+        finally:
+            try:
+                # A displaced announcement must never flush its successor's
+                # PCM or stop its motors. The BT takeover owns that cleanup.
+                if not button.announcement_displaced():
+                    audio.stop_playback()
+                    stop_all_motors()
+                    try:
+                        await audio.playback_queue.wait(timeout=3.0)
+                    except (TimeoutError, audio.PlaybackError):
+                        logger.warning("Announcement output did not drain cleanly.")
+                    if not button.announcement_displaced():
+                        stop_all_motors()
+            finally:
+                button.finish_literal_announcement()
         return
 
-    # Conversational SAY sessions use the mic; pause wake-word listener to avoid
-    # ALSA capture contention (-9985) during follow-up mic reopen.
-    wakeword_paused = False
-    try:
-        from . import button as button_mod
-
-        pause_fn = getattr(button_mod, "_pause_wakeword_listener", None)
-        if callable(pause_fn):
-            pause_fn()
-            wakeword_paused = True
-    except Exception:
-        wakeword_paused = False
-
-    session = BillySession(
-        kickoff_text=cleaned,
-        kickoff_kind=kind,
-        kickoff_to_interactive=(interactive is True),
-        autofollowup=(
-            "always"
-            if interactive is True
-            else "never"
-            if interactive is False
-            else "auto"
-        ),
+    # Interactive requests use the tracked native session path, so later
+    # literal announcements can stop them just like button/MQTT Listen sessions.
+    button.request_session_start(
+        "mqtt-say",
+        opening={"text": cleaned, "kind": kind, "interactive": interactive},
     )
-
-    if interactive is False:
-        session.run_mode = "dory"  # one-and-done
-
-    try:
-        await session.start()
-    finally:
-        if wakeword_paused:
-            try:
-                from . import button as button_mod
-
-                resume_fn = getattr(button_mod, "_resume_wakeword_listener", None)
-                if callable(resume_fn):
-                    resume_fn()
-            except Exception:
-                pass
