@@ -82,11 +82,13 @@ async def say(text: str, *, interactive: bool | None = None):
             return
         try:
             await audio.playback_queue.wait(timeout=3.0, cancelled=button.announcement_cancelled)
-            if button.announcement_cancelled():
-                return
-            stop_all_motors()
-            audio.ensure_playback_worker_started(CHUNK_MS)
-            audio.playback_done_event.set()
+            with audio._media_admission_lock:
+                if button.announcement_cancelled():
+                    return
+                stop_all_motors()
+                audio.clear_pending_motion()
+                audio.ensure_playback_worker_started(CHUNK_MS)
+                audio.playback_done_event.set()
             provider = voice_provider_registry.get_provider(REALTIME_AI_PROVIDER)
             voice = persona_manager.get_current_persona_voice()
             clip = await asyncio.wait_for(
@@ -101,30 +103,36 @@ async def say(text: str, *, interactive: bool | None = None):
                 ),
                 timeout=30.0,
             )
-            if button.announcement_cancelled():
-                return
+            if not isinstance(clip, bytes) or not clip or len(clip) % 2:
+                raise ValueError("Literal SAY did not return valid mono int16 PCM")
             from .mqtt import mqtt_publish
 
-            mqtt_publish("billy/state", "speaking")
-            generation = audio.begin_aec_playback_generation()
-            # Recheck after generation claim: a BT takeover invalidates it.
-            if button.announcement_cancelled():
-                return
-            audio.playback_queue.put(("tts", clip, generation))
+            with audio._media_admission_lock:
+                if button.announcement_cancelled():
+                    return
+                mqtt_publish("billy/state", "speaking")
+                generation = audio.begin_aec_playback_generation()
+                audio.playback_queue.put(("announcement", clip, generation))
             await audio.playback_queue.wait(cancelled=button.announcement_cancelled)
         finally:
             try:
                 # A displaced announcement must never flush its successor's
                 # PCM or stop its motors. The BT takeover owns that cleanup.
-                if not button.announcement_displaced():
-                    audio.stop_playback()
-                    stop_all_motors()
+                with audio._media_admission_lock:
+                    displaced = button.announcement_displaced()
+                    if not displaced:
+                        audio.stop_playback()
+                        stop_all_motors()
+                if not displaced:
                     try:
-                        await audio.playback_queue.wait(timeout=3.0)
+                        await audio.playback_queue.wait(
+                            timeout=3.0, cancelled=button.announcement_displaced
+                        )
                     except (TimeoutError, audio.PlaybackError):
                         logger.warning("Announcement output did not drain cleanly.")
-                    if not button.announcement_displaced():
-                        stop_all_motors()
+                    with audio._media_admission_lock:
+                        if not button.announcement_displaced():
+                            stop_all_motors()
             finally:
                 button.finish_literal_announcement()
         return

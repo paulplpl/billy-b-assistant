@@ -458,6 +458,10 @@ def playback_worker(chunk_ms):
                         if permit.dispatch(render_block):
                             playback_queue.mark_progress()
                         continue
+                    is_announcement = isinstance(item, tuple) and item[0] == "announcement"
+                    if is_announcement:
+                        head_move_active = False
+                        next_head_move = None
                     now = time.time()
 
                     if head_move_active and now >= head_move_end_time:
@@ -467,7 +471,7 @@ def playback_worker(chunk_ms):
                         if movements.MOTORS_ENABLED:
                             logger.verbose("🛑 Head move ended")
 
-                    if not head_move_active and not head_move_queue.empty():
+                    if not is_announcement and not head_move_active and not head_move_queue.empty():
                         move_time, move_duration = head_move_queue.queue[0]  # peek
                         if now - song_start_time >= move_time:
                             head_move_queue.get()
@@ -480,7 +484,7 @@ def playback_worker(chunk_ms):
                                     f"🐟 Head move started for {move_duration:.2f} seconds"
                                 )
 
-                    if not tail_move_queue.empty() and not movements.head_out:
+                    if not is_announcement and not tail_move_queue.empty() and not movements.head_out:
                         # Modern (2-motor) hardware shares one bridge between head and
                         # tail, so a tail flap while the head is out would yank the
                         # head back down. Defer - the move stays queued and fires as
@@ -587,7 +591,7 @@ def playback_worker(chunk_ms):
                                 )
                             playback_queue.mark_progress()
 
-                        elif mode == "tts":
+                        elif mode in {"tts", "announcement"}:
                             chunk = item[1]
                             generation = item[2] if len(item) > 2 else None
                             mono = np.frombuffer(chunk, dtype=np.int16)
@@ -618,11 +622,12 @@ def playback_worker(chunk_ms):
                                     write_started_at,
                                 )
 
-                                interlude_counter, interlude_target = (
-                                    _maybe_trigger_interlude(
-                                        interlude_counter, interlude_target, sub
+                                if mode != "announcement":
+                                    interlude_counter, interlude_target = (
+                                        _maybe_trigger_interlude(
+                                            interlude_counter, interlude_target, sub
+                                        )
                                     )
-                                )
 
                     else:
                         chunk = item
@@ -945,6 +950,14 @@ def _filter_wake_up_clips_for_mood(clips: list[str], persona_name: str) -> list[
         return clips
 
 
+def clear_pending_motion():
+    """Discard stale scripted song gestures before a literal announcement."""
+    for pending in (head_move_queue, tail_move_queue):
+        with pending.mutex:
+            pending.queue.clear()
+    mouth_mute_windows.clear()
+
+
 def stop_playback():
     """Immediately stop playback and flush queue."""
     # Invalidate first so a chunk already owned by the playback worker cannot
@@ -1184,31 +1197,32 @@ async def play_song(song_name, interrupt_event=None):
             logger.info("Ignoring song request during a literal announcement.")
             return
         my_generation = begin_song_generation()
-        audio.song_mode = True
-    reset_for_new_song()
-    mixed_session = MotionSession(24000) if mixed_only else None
-    song_manager.set_last_song(actual_song_name)
-    GAIN = metadata.get("gain", 1.0)
-    mouth_threshold = metadata.get("mouth_threshold", 1500)
-    tail_threshold = metadata.get("tail_threshold", 1500)
-    global compensate_tail_beats
-    compensate_tail_beats = metadata.get("compensate_tail", 0.0)
-    global song_mouth_threshold, song_tail_threshold, song_mouth_articulation
-    song_mouth_threshold = mouth_threshold
-    song_tail_threshold = tail_threshold
-    song_mouth_articulation = metadata.get("mouth_articulation")
-    head_move_schedule = _clamp_moves(metadata.get("head_moves", []))
-    for move in head_move_schedule:
-        audio.head_move_queue.put(move)
-    tail_move_schedule = _clamp_moves(metadata.get("tail_moves", []))
-    for move in tail_move_schedule:
-        audio.tail_move_queue.put(move)
-    audio.mouth_mute_windows.extend(metadata.get("mouth_mutes", []))
-    half_tempo_tail_flap = metadata.get("half_tempo_tail_flap", False)
+        reset_for_new_song()
+        mixed_session = MotionSession(24000) if mixed_only else None
+        song_manager.set_last_song(actual_song_name)
+        GAIN = metadata.get("gain", 1.0)
+        mouth_threshold = metadata.get("mouth_threshold", 1500)
+        tail_threshold = metadata.get("tail_threshold", 1500)
+        global compensate_tail_beats
+        compensate_tail_beats = metadata.get("compensate_tail", 0.0)
+        global song_mouth_threshold, song_tail_threshold, song_mouth_articulation
+        song_mouth_threshold = mouth_threshold
+        song_tail_threshold = tail_threshold
+        song_mouth_articulation = metadata.get("mouth_articulation")
+        head_move_schedule = _clamp_moves(metadata.get("head_moves", []))
+        for move in head_move_schedule:
+            audio.head_move_queue.put(move)
+        tail_move_schedule = _clamp_moves(metadata.get("tail_moves", []))
+        for move in tail_move_schedule:
+            audio.tail_move_queue.put(move)
+        audio.mouth_mute_windows.extend(metadata.get("mouth_mutes", []))
+        half_tempo_tail_flap = metadata.get("half_tempo_tail_flap", False)
 
-    audio.beat_length = 60.0 / BPM
-    if metadata.get("half_tempo_tail_flap"):
-        audio.beat_length *= 2
+        audio.beat_length = 60.0 / BPM
+        if metadata.get("half_tempo_tail_flap"):
+            audio.beat_length *= 2
+
+        audio.song_mode = True
 
     # Start the playback worker, passing the schedule
     ensure_playback_worker_started(CHUNK_MS)

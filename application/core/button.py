@@ -506,25 +506,37 @@ def begin_literal_announcement():
             return False
         # The start lock excludes button and MQTT session creation until finish.
         _pause_wakeword_listener()
-        audio.stop_playback()
-        stop_all_motors()
-        ready = not announcement_cancelled()
+        with audio._media_admission_lock:
+            if announcement_cancelled():
+                return False
+            audio.stop_playback()
+            stop_all_motors()
+            ready = True
         return ready
     finally:
         if not ready:
             if locked:
                 _session_start_lock.release()
             audio.announcement_active.clear()
-            if not _shutdown_requested.is_set() and not bluetooth_mode.active():
+            if (
+                not _shutdown_requested.is_set()
+                and not bluetooth_mode.active()
+                and not (session_thread and session_thread.is_alive())
+                and not (old_thread and old_thread.is_alive())
+                and not getattr(getattr(old_session, "mic_manager", None), "mic_running", False)
+            ):
                 _resume_wakeword_listener()
 
 
 def finish_literal_announcement():
     """Release reservation after generation/render/cleanup, even on failure."""
-    _session_start_lock.release()
-    audio.announcement_active.clear()
-    if not _shutdown_requested.is_set() and not announcement_displaced():
-        resume_after_takeover()
+    with audio._media_admission_lock:
+        try:
+            if not _shutdown_requested.is_set() and not announcement_displaced():
+                resume_after_takeover()
+        finally:
+            _session_start_lock.release()
+            audio.announcement_active.clear()
 
 
 def stop_for_takeover(reason: str = "bluetooth"):
@@ -554,13 +566,14 @@ def stop_for_takeover(reason: str = "bluetooth"):
     # for it to actually let go of the device.
     _pause_wakeword_listener()
 
-    if announcement_in_progress():
-        # The new external owner takes priority. Retire any announcement
-        # generation before it can enqueue more audio or perform late cleanup.
-        _announcement_displaced.set()
-        _announcement_cancel.set()
-        audio.stop_playback()
-        stop_all_motors()
+    with audio._media_admission_lock:
+        if announcement_in_progress():
+            # The new external owner takes priority. Retire any announcement
+            # generation before it can enqueue more audio or perform late cleanup.
+            _announcement_displaced.set()
+            _announcement_cancel.set()
+            audio.stop_playback()
+            stop_all_motors()
 
     if not (is_active or bool(session_thread and session_thread.is_alive())):
         return False
