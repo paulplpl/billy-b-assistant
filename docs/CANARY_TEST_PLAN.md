@@ -442,3 +442,53 @@ configuration workaround. Retained native-command replay protection remains
 a separate open risk. No new runtime changes, production release or
 managed deployment approval. B13.2 direct HA API integration remains
 to be tested separately from MQTT discovery/control; B11 remains pending.
+
+## B11.8 — Wi-Fi provisioning and network recovery (mandatory, NOT RUN)
+
+Owner identified Wi-Fi provisioning as a major field deployment blocker.
+B13.2 direct HA API qualification is deferred by owner; proceed with B11.
+Reuse and qualify existing upstream functionality before adding a second
+provisioning stack. Existing paths include setup/wifi_check.sh,
+setup/wifi_setup.py, application/core/wifi_setup.py, webconfig system routes,
+and billy-wifi-check/setup service templates. Current code supports legacy
+and unified modes (legacy fallback in config), a ten-second physical button
+hold, an AP and browser-based setup. The unified path uses NetworkManager
+shared IPv4 (10.42.0.1); legacy uses hostapd/dnsmasq (192.168.4.1).
+Neither mode has been physically qualified in this campaign.
+
+Proposed acceptance matrix; refine supported network types and security
+design before implementation. Perform physical tests with an operator and
+a recovery path, not over the sole remote SSH connection.
+
+| Case | Required evidence |
+|---|---|
+| B11.8.1 | First boot without saved Wi-Fi: local setup AP and browser accessible from phone, no Internet/SSH/display required |
+| B11.8.2 | Select/enter target SSID, security and country; join supported personal Wi-Fi, get IP, access web UI and verify startup |
+| B11.8.3 | Invalid credentials, unavailable SSID or DHCP failure: bounded attempt, truthful failure status, recover AP or prior working profile |
+| B11.8.4 | Move to another network using deliberate local setup gesture; preserve previous usable profiles and device settings |
+| B11.8.5 | Reboot/power loss during provisioning and after success: recover automatically, persist credentials securely, avoid reboot loops |
+| B11.8.6 | Router interruption and recovery; healthy local Wi-Fi without WAN remains connected and locally manageable |
+| B11.8.7 | Secure onboarding access, unique device identity, temporary AP lifetime, no credential disclosure or unauthorized reconfiguration |
+| B11.8.8 | Managed install/update/rollback preserves network profiles, setup service availability and correct install-root paths |
+| B11.8.9 | Restore local AI/audio/GPIO/MQTT operation after network change, without stale audio or motor activation |
+
+Source-review concerns to resolve before field acceptance:
+- Startup check currently uses an external ICMP probe as an Internet signal;
+  unified mode can enter AP mode even when a usable WLAN exists. Separate
+  association and LAN health from WAN/provider reachability.
+- Unified AP profile explicitly removes wireless security; legacy template
+  has a shared default passphrase. Review local authorization and credential
+  handling (including command arguments/errors), protect the setup window
+  and avoid exposing general administration unnecessarily.
+- Existing save/reboot path documents a client-to-AP-to-client driver
+  limitation; validate actual Trixie hardware, status reporting, bounded
+  recovery and previous profile retention, including failed same-SSID changes.
+- Verify hard-coded wlan0/service templates against actual installation,
+  runtime permissions, supervisor and recovery UI. Confirm manual gesture
+  safely arbitrates active sessions and remains available when AI is offline.
+- Define supported personal WPA2/WPA3, hidden/open network and enterprise
+  scope explicitly; do not claim enterprise or captive-portal client support
+  without separate design and qualification.
+
+B11.8 is a field-release gate, not evidence of existing acceptance. No runtime
+or device changes made by this planning update. B11.1–7 remain as recorded.

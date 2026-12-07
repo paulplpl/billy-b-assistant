@@ -104,3 +104,19 @@ motor-control timing. Native Bluetooth transport blocked; B07 and B10.2
 external qualification deferred, no architectural replacement. See
 CANARY_TEST_PLAN.md for scope. Separate proposed UI requirement: explicit
 device play/stop distinct from browser preview, without mandatory MQTT/HA.
+
+## Field Wi-Fi provisioning (owner requirement, B11.8)
+
+Headless Wi-Fi provisioning and network recovery are mandatory for field
+deployment. Reuse upstream Wi-Fi onboarding, physical setup gesture and
+web UI with native NetworkManager on the supported Trixie baseline where
+practical; qualify before selecting or changing defaults. A phone or
+laptop must be able to provision a new network without SSH, Ethernet,
+keyboard/display, Internet access or Home Assistant. Preserve device
+identity, configuration and existing usable network profiles. Distinguish
+Wi-Fi association, local IP reachability, Internet and provider availability;
+an Internet-only outage must not unnecessarily displace a healthy LAN.
+Provide a deliberate local recovery trigger even after a bad credential
+or network change. Security, bounded transitions, persistence and recovery
+are field-release gates. Detailed acceptance in CANARY_TEST_PLAN.md.
+No new provisioning implementation or global default change approved yet.

@@ -105,3 +105,15 @@ passed B08/B09/B10.1; preserve hardware-specific GPIO overrides, calibration
 and explicit opt-in settings. Native MQTT and HA remain unqualified and
 optional. B11 managed activation, configuration persistence, restart and
 rollback must still be verified. See CANARY_TEST_PLAN.md.
+
+### Mandatory field Wi-Fi provisioning gate (B11.8)
+
+Include upstream Wi-Fi startup checks, onboarding UI, required system units,
+NetworkManager dependencies and permissions in the eventual device-side
+deployment entry point. Validate installation paths and persistent state for
+the managed runtime, and test first install, update, rollback and interrupted
+provisioning without losing a known-good network. Keep network profiles and
+credentials outside Git, CI artifacts and diagnostic output. CI must use
+synthetic credentials and simulated networking; no live network reconfiguration
+or reboot from CI. Physical Wi-Fi validation on the Trixie canary is required
+before field release; no unattended network changes during software updates.
