@@ -676,7 +676,7 @@ def test_approved_job_refuses_changed_review_before_preparation(root, monkeypatc
     if changed == 'selection':
         updates.activate(root, updates.baseline(root), None, trial=False)
     else:
-        (root / '.env').write_text('FLASK_PORT=9999\\n')
+        (root / '.env').write_text('FLASK_PORT=9999\n')
     prepare = Mock()
     monkeypatch.setattr(updates, 'prepare_candidate', prepare)
     updates.execute(root, 'job1')
@@ -701,7 +701,7 @@ def test_approved_job_rejects_config_change_during_preparation(root, monkeypatch
     queued(root, expected_commit='a' * 40, expected_selection={},
            expected_config_sha256=digest)
     def prepare(*_):
-        (root / '.env').write_text('FLASK_PORT=9999\\n')
+        (root / '.env').write_text('FLASK_PORT=9999\n')
         return record
     monkeypatch.setattr(updates, 'prepare_candidate', prepare)
     updates.execute(root, 'job1')
