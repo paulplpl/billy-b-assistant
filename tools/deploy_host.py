@@ -92,7 +92,10 @@ def register(templates, query, *, unit_dir=Path("/etc/systemd/system"),
                 "Unexpected privileged staging directory")
         root_dir(staging)
         require(stat.S_IMODE(staging.lstat().st_mode) == 0o700,
-                "Privileged staging directory is not private")
+                "Unexpected staging directory permissions")
+        # Unit templates contain no credentials. Read-only traversal lets the
+        # service user verify root-owned staging files before publication.
+        run("/usr/bin/chmod", "0755", "--", staging)
         try:
             for name in UNITS:
                 target = staging / name
@@ -108,8 +111,8 @@ def register(templates, query, *, unit_dir=Path("/etc/systemd/system"),
                 run("/usr/bin/unlink", "--", staging / name)
                 verify_unit_file(unit_dir / name, templates[name])
         finally:
-            # Only remove known files in our private staging directory.
-            # An interrupted cleanup may leave a private staging directory.
+            # Only remove known files in our root-owned staging directory.
+            # An interrupted cleanup may leave a root-owned staging directory.
             for name in UNITS:
                 if os.path.lexists(staging / name):
                     run("/usr/bin/unlink", "--", staging / name)
