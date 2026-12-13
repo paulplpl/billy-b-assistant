@@ -74,13 +74,16 @@ def private_config(root):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def service_contract(root, templates, query, *, unit_dir=Path("/etc/systemd/system")):
-    """Verify exact native units are registered but disabled and inactive."""
+def service_contract(root, templates, query, *, unit_dir=Path("/etc/systemd/system"),
+                     workers_active=False, workers_enabled=False):
+    """Verify exact native units and the requested worker state; Wi-Fi stays off."""
     for name in UNIT_NAMES:
         path = unit_dir / name
         deploy_host.verify_unit_file(path, templates[name])
+        worker = name != WIFI_UNIT
         for key, value in (("LoadState", "loaded"), ("FragmentPath", str(path)),
-                           ("ActiveState", "inactive"), ("UnitFileState", "disabled"),
+                           ("ActiveState", "active" if worker and workers_active else "inactive"),
+                           ("UnitFileState", "enabled" if worker and workers_enabled else "disabled"),
                            ("WorkingDirectory", str(root / "setup") if name == WIFI_UNIT else str(root))):
             require(query(["systemctl", "show", name, "-p", key, "--value"]) == value,
                     "Unexpected effective service state")
