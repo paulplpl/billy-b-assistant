@@ -1,8 +1,8 @@
 """DEP-04.3: guarded preparation of a clean, reviewed Billy checkout.
 
 No Billy worker activation, networking migration, reboot, or release switch.
-Host ownership/backup review and service registration are explicit operator
-prerequisites; this module never replaces /etc files.
+Host ownership/backup review remains an explicit operator prerequisite.
+Register only absent reviewed native units; never replace existing /etc files.
 """
 import contextlib
 import fcntl
@@ -16,8 +16,9 @@ import sys
 
 from billy_runtime import environments, system_packages
 from billy_runtime.storage import atomic_write
+from tools import deploy_host
 
-UNIT_NAMES = ("billy.service", "billy-webconfig.service")
+UNIT_NAMES = deploy_host.UNITS
 WIFI_UNIT = "billy-wifi-check.service"
 RECEIPT = "state/deployment/prepare.json"
 
@@ -74,14 +75,13 @@ def private_config(root):
 
 
 def service_contract(root, templates, query, *, unit_dir=Path("/etc/systemd/system")):
-    """Exact disabled native units must be independently registered by admin."""
+    """Verify exact native units are registered but disabled and inactive."""
     for name in UNIT_NAMES:
         path = unit_dir / name
-        regular(path, 0)
-        require(path.read_text() == templates[name], "Unit differs from reviewed template")
+        deploy_host.verify_unit_file(path, templates[name])
         for key, value in (("LoadState", "loaded"), ("FragmentPath", str(path)),
                            ("ActiveState", "inactive"), ("UnitFileState", "disabled"),
-                           ("WorkingDirectory", str(root))):
+                           ("WorkingDirectory", str(root / "setup") if name == WIFI_UNIT else str(root))):
             require(query(["systemctl", "show", name, "-p", key, "--value"]) == value,
                     "Unexpected effective service state")
         user = next(line.split("=", 1)[1] for line in templates[name].splitlines()
@@ -98,12 +98,11 @@ def service_contract(root, templates, query, *, unit_dir=Path("/etc/systemd/syst
             regular(dropin, 0)
             require(dropin.read_text() == "[Service]\nLimitRTPRIO=95\nLimitMEMLOCK=infinity\n",
                     "Unexpected realtime override")
-    for name in (WIFI_UNIT, "billy-wifi-setup.service", "billy-bluetooth.service",
-                 "billy-wifi-rollback.service", "billy-wifi-rollback.timer"):
+    for name in deploy_host.LEGACY:
         load = query(["systemctl", "show", name, "-p", "LoadState", "--value"])
         active = query(["systemctl", "show", name, "-p", "ActiveState", "--value"])
         require(load == "not-found" and active == "inactive",
-                "Legacy or automatic Wi-Fi service must be reconciled before preparation")
+                "Legacy service must be reconciled before preparation")
 
 
 @contextlib.contextmanager
@@ -192,7 +191,7 @@ def prepare(root, user, revision, templates, query, *, unit_dir=Path("/etc/syste
     root = Path(root)
     owned_directory(root)
     config_digest = private_config(root)
-    service_contract(root, templates, query, unit_dir=unit_dir)
+    hashes = deploy_host.unit_hashes(templates)
     receipt = root / RECEIPT
     state = root / "state"
     if os.path.lexists(state):
@@ -207,17 +206,25 @@ def prepare(root, user, revision, templates, query, *, unit_dir=Path("/etc/syste
         require(previous.get("phase") == "prepared"
                 and previous.get("root") == str(root)
                 and previous.get("user") == user and previous.get("revision") == revision
-                and previous.get("config_sha256") == config_digest,
+                and previous.get("config_sha256") == config_digest
+                and previous.get("unit_sha256") == hashes,
                 "Interrupted or foreign preparation requires manual reconciliation")
     else:
         previous = None
         require(not os.path.lexists(root / "venv") and not os.path.lexists(state),
                 "Inherited state or bootstrap requires DEP-05 reconciliation")
+    if previous is None:
+        deploy_host.absent_units(query, unit_dir)
+        deploy_host.native_host_preflight(user)
+    else:
+        service_contract(root, templates, query, unit_dir=unit_dir)
     with operation_lock(root):
         # Recheck under the shared native operation lock before mutation.
         require(private_config(root) == config_digest, "Configuration changed")
-        service_contract(root, templates, query, unit_dir=unit_dir)
         if previous is not None:
+            service_contract(root, templates, query, unit_dir=unit_dir)
+            require(deploy_host.native_host_receipt(user) == previous.get("native_host"),
+                    "Native host artifacts changed; reconcile before reuse")
             require(json.loads(receipt.read_text()) == previous, "Receipt changed")
             candidate = Path(previous["environment"])
             require((root / "venv").is_symlink() and (root / "venv").resolve() == candidate,
@@ -236,9 +243,16 @@ def prepare(root, user, revision, templates, query, *, unit_dir=Path("/etc/syste
                 "Unexpected state appeared before preparation")
         ensure_directory(state / "deployment")
         record = {"schema": 1, "phase": "preparing", "root": str(root),
-                  "user": user, "revision": revision, "config_sha256": config_digest}
+                  "user": user, "revision": revision, "config_sha256": config_digest,
+                  "unit_sha256": hashes, "host_registration": "planned"}
         atomic_write(receipt, json.dumps(record))
         try:
+            deploy_host.native_host_preflight(user)
+            require(deploy_host.register(templates, query, unit_dir=unit_dir) == hashes,
+                    "Unit registration did not match plan")
+            service_contract(root, templates, query, unit_dir=unit_dir)
+            record["host_registration"] = "registered-disabled"
+            atomic_write(receipt, json.dumps(record))
             # Native dependency and Bluetooth setup, never a parallel APT path.
             system_packages.ensure(root, root, lambda _: None, repair=False)
             require(system_packages.check(root, root)["state"] == "ready",
@@ -252,7 +266,8 @@ def prepare(root, user, revision, templates, query, *, unit_dir=Path("/etc/syste
             require(private_config(root) == config_digest, "Configuration changed")
             service_contract(root, templates, query, unit_dir=unit_dir)
             publish(root, candidate)
-            record.update(phase="prepared", environment=str(candidate), lock_sha256=digest)
+            record.update(phase="prepared", environment=str(candidate), lock_sha256=digest,
+                          native_host=deploy_host.native_host_receipt(user))
             atomic_write(receipt, json.dumps(record))
         except BaseException:
             record["phase"] = "interrupted"
