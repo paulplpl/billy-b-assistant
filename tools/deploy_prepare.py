@@ -1,0 +1,261 @@
+"""DEP-04.3: guarded preparation of a clean, reviewed Billy checkout.
+
+No Billy worker activation, networking migration, reboot, or release switch.
+Host ownership/backup review and service registration are explicit operator
+prerequisites; this module never replaces /etc files.
+"""
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+
+from billy_runtime import environments, system_packages
+from billy_runtime.storage import atomic_write
+
+UNIT_NAMES = ("billy.service", "billy-webconfig.service")
+WIFI_UNIT = "billy-wifi-check.service"
+RECEIPT = "state/deployment/prepare.json"
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def owned_directory(path):
+    info = path.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+            and not info.st_mode & 0o022, "Unsafe deployment directory")
+
+
+def ensure_directory(path):
+    if not os.path.lexists(path):
+        path.mkdir(mode=0o700)
+    owned_directory(path)
+
+
+def regular(path, uid=None):
+    info = path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
+            "Unexpected link or special file")
+    if uid is not None:
+        require(info.st_uid == uid, "Unexpected file owner")
+    require(not info.st_mode & 0o022, "File is writable by group/other")
+    return info
+
+
+def private_config(root):
+    path = root / ".env"
+    info = regular(path, os.getuid())
+    require(stat.S_IMODE(info.st_mode) == 0o600, "Configuration must have mode 0600")
+    # Native package setup reads these keys without importing dotenv.
+    # Require exact explicit pilot values before any host modification.
+    text = path.read_text(encoding="utf-8")
+    for key, expected in (("WIFI_ONBOARDING_MODE", "unified"),
+                          ("BLUETOOTH_AUTO_SWITCH", "false"),
+                          ("BILLY_DEVICE", "fish")):
+        import re
+        matches = [line for line in text.splitlines()
+                   if re.match(r"^\s*(?:export\s+)?" + key + r"\s*=", line)]
+        # BILLY_DEVICE may be omitted for the stock fish; extension devices
+        # are outside this preparation scope.
+        if key == "BILLY_DEVICE" and not matches:
+            continue
+        require(matches == [key + "=" + expected],
+                "Pilot configuration requires explicit approved settings")
+    require(not (root / "private").exists(),
+            "Private device extensions require separate review")
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def service_contract(root, templates, query, *, unit_dir=Path("/etc/systemd/system")):
+    """Exact disabled native units must be independently registered by admin."""
+    for name in UNIT_NAMES:
+        path = unit_dir / name
+        regular(path, 0)
+        require(path.read_text() == templates[name], "Unit differs from reviewed template")
+        for key, value in (("LoadState", "loaded"), ("FragmentPath", str(path)),
+                           ("ActiveState", "inactive"), ("UnitFileState", "disabled"),
+                           ("WorkingDirectory", str(root))):
+            require(query(["systemctl", "show", name, "-p", key, "--value"]) == value,
+                    "Unexpected effective service state")
+        user = next(line.split("=", 1)[1] for line in templates[name].splitlines()
+                    if line.startswith("User="))
+        require(query(["systemctl", "show", name, "-p", "User", "--value"]) == user,
+                "Unexpected service user")
+        # Native Bluetooth helper may add its known RT drop-in on rerun.
+        dropins = query(["systemctl", "show", name, "-p", "DropInPaths", "--value"])
+        allowed = str(unit_dir / "billy.service.d/10-billy-realtime.conf")
+        require(dropins == "" or (name == "billy.service" and dropins == allowed),
+                "Unreviewed service override")
+        if dropins:
+            dropin = Path(dropins)
+            regular(dropin, 0)
+            require(dropin.read_text() == "[Service]\nLimitRTPRIO=95\nLimitMEMLOCK=infinity\n",
+                    "Unexpected realtime override")
+    for name in (WIFI_UNIT, "billy-wifi-setup.service", "billy-bluetooth.service",
+                 "billy-wifi-rollback.service", "billy-wifi-rollback.timer"):
+        load = query(["systemctl", "show", name, "-p", "LoadState", "--value"])
+        active = query(["systemctl", "show", name, "-p", "ActiveState", "--value"])
+        require(load == "not-found" and active == "inactive",
+                "Legacy or automatic Wi-Fi service must be reconciled before preparation")
+
+
+@contextlib.contextmanager
+def operation_lock(root):
+    """Same file/inode used by native updates.execute, not storage.transaction."""
+    state = root / "state"
+    ensure_directory(state)
+    folder = state / "software"
+    ensure_directory(folder)
+    path = folder / "operation.lock"
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                and info.st_nlink == 1 and not info.st_mode & 0o077, "Unsafe operation lock")
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(fd)
+
+
+def validate_candidate(root, candidate, revision):
+    directory = root / "state/environments"
+    require(candidate == candidate.resolve() and candidate.parent == directory,
+            "Environment must be built at its final path")
+    owned_directory(candidate)
+    profile = environments.lock_profile()
+    lock = root / "dependencies" / profile
+    digest = hashlib.sha256(lock.read_text().encode()).hexdigest()
+    for name in (".complete", "manifest.json"):
+        regular(candidate / name, os.getuid())
+    manifest = json.loads((candidate / "manifest.json").read_text())
+    require(manifest.get("schema") == 1 and manifest.get("release") == revision
+            and manifest.get("lock") == profile and manifest.get("lock_sha256") == digest
+            and (candidate / ".complete").read_text().strip() == digest,
+            "Environment completion or lock mismatch")
+    python = candidate / "bin/python"
+    require(python.is_file() and os.access(python, os.X_OK), "Interpreter missing")
+    probe = (
+        "import sys; from pathlib import Path; "
+        "sys.path.insert(0, sys.argv[1]); "
+        "from billy_runtime.configuration import validate; "
+        "validate((Path(sys.argv[1])/'.env').read_text(), complete=True); "
+        "assert sys.version_info[:2] == (3,13); print(Path(sys.prefix).resolve())"
+    )
+    check_interpreter(root, python, probe, candidate)
+    return digest
+
+
+def check_interpreter(root, python, probe, candidate):
+    env = environments.clean_environment()
+    env = {k: v for k, v in env.items() if not k.startswith("BILLY_")}
+    env["BILLY_INSTALL_ROOT"] = str(root)
+    result = subprocess.run([str(python), "-I", "-B", "-c", probe, str(root)],
+                            cwd=root, env=env, capture_output=True, text=True,
+                            timeout=60, check=False)
+    require(result.returncode == 0 and result.stdout.strip() == str(candidate),
+            "Interpreter prefix or native configuration validation failed")
+
+
+def publish(root, candidate):
+    # Atomic creation without replacement; never retarget an existing venv.
+    path = root / "venv"
+    require(not os.path.lexists(path), "Existing bootstrap will not be replaced")
+    path.symlink_to(candidate.relative_to(root), target_is_directory=True)
+    try:
+        check_interpreter(root, path / "bin/python",
+                          "import sys; from pathlib import Path; print(Path(sys.prefix).resolve())",
+                          candidate)
+        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except BaseException:
+        if path.is_symlink() and path.resolve() == candidate:
+            path.unlink()
+        raise
+
+
+def prepare(root, user, revision, templates, query, *, unit_dir=Path("/etc/systemd/system")):
+    """Prepare a clean root. Completed receipt supports verified no-op reruns.
+
+    An interrupted or foreign receipt is deliberately not auto-repaired.
+    """
+    root = Path(root)
+    owned_directory(root)
+    config_digest = private_config(root)
+    service_contract(root, templates, query, unit_dir=unit_dir)
+    receipt = root / RECEIPT
+    state = root / "state"
+    if os.path.lexists(state):
+        owned_directory(state)
+        if os.path.lexists(state / "deployment"):
+            owned_directory(state / "deployment")
+    # Reject inherited state before any mutation. Only this tool's successful
+    # receipt permits rerun; existing native software state is not adopted.
+    if os.path.lexists(receipt):
+        regular(receipt, os.getuid())
+        previous = json.loads(receipt.read_text())
+        require(previous.get("phase") == "prepared"
+                and previous.get("root") == str(root)
+                and previous.get("user") == user and previous.get("revision") == revision
+                and previous.get("config_sha256") == config_digest,
+                "Interrupted or foreign preparation requires manual reconciliation")
+    else:
+        previous = None
+        require(not os.path.lexists(root / "venv") and not os.path.lexists(state),
+                "Inherited state or bootstrap requires DEP-05 reconciliation")
+    with operation_lock(root):
+        # Recheck under the shared native operation lock before mutation.
+        require(private_config(root) == config_digest, "Configuration changed")
+        service_contract(root, templates, query, unit_dir=unit_dir)
+        if previous is not None:
+            require(json.loads(receipt.read_text()) == previous, "Receipt changed")
+            candidate = Path(previous["environment"])
+            require((root / "venv").is_symlink() and (root / "venv").resolve() == candidate,
+                    "Bootstrap differs from receipt")
+            require(validate_candidate(root, candidate, revision) == previous["lock_sha256"],
+                    "Bootstrap lock changed")
+            require(system_packages.check(root, root)["state"] == "ready",
+                    "Native packages require separate review")
+            check_interpreter(root, root / "venv/bin/python",
+                              "import sys; from pathlib import Path; print(Path(sys.prefix).resolve())",
+                              candidate)
+            return {"phase": "prepared", "reused": True, "activated": False}
+        folder = state / "software"
+        require({p.name for p in folder.iterdir()} == {"operation.lock"}
+                and {p.name for p in state.iterdir()} == {"software"},
+                "Unexpected state appeared before preparation")
+        ensure_directory(state / "deployment")
+        record = {"schema": 1, "phase": "preparing", "root": str(root),
+                  "user": user, "revision": revision, "config_sha256": config_digest}
+        atomic_write(receipt, json.dumps(record))
+        try:
+            # Native dependency and Bluetooth setup, never a parallel APT path.
+            system_packages.ensure(root, root, lambda _: None, repair=False)
+            require(system_packages.check(root, root)["state"] == "ready",
+                    "Native package verification failed")
+            service_contract(root, templates, query, unit_dir=unit_dir)
+            require(private_config(root) == config_digest, "Configuration changed")
+            ensure_directory(state / "environments")
+            candidate = environments.prepare(revision, source=root,
+                                             directory=state / "environments")
+            digest = validate_candidate(root, candidate, revision)
+            require(private_config(root) == config_digest, "Configuration changed")
+            service_contract(root, templates, query, unit_dir=unit_dir)
+            publish(root, candidate)
+            record.update(phase="prepared", environment=str(candidate), lock_sha256=digest)
+            atomic_write(receipt, json.dumps(record))
+        except BaseException:
+            record["phase"] = "interrupted"
+            atomic_write(receipt, json.dumps(record))
+            raise
+        return {"phase": "prepared", "reused": False, "activated": False}
