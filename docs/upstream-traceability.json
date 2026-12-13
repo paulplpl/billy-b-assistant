@@ -117,7 +117,8 @@
         "559e9f80779a0972dc4871b758d8742393940292",
         "10ed706b985aff0318ffac76dd5b9516cd7e2821",
         "a370e4014948795f01e79caf2843c3070a629dea",
-        "4e55f7810b15d5bb5bb16b47ad258b6b2982ff22"
+        "4e55f7810b15d5bb5bb16b47ad258b6b2982ff22",
+        "734a1e7431e88a2eb0acca79f1584de06f727aa4"
       ],
       "evidence": [
         "docs/DEP-03_DEPLOYMENT_ARCHITECTURE.md",
@@ -436,7 +437,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "4e55f7810b15d5bb5bb16b47ad258b6b2982ff22"
+      "review_ref": "734a1e7431e88a2eb0acca79f1584de06f727aa4"
     },
     "docs/FFMPEG_OFFLOAD.md": {
       "status": "A",
@@ -643,7 +644,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "4e55f7810b15d5bb5bb16b47ad258b6b2982ff22"
+      "review_ref": "734a1e7431e88a2eb0acca79f1584de06f727aa4"
     },
     "tools/deploy_activate.py": {
       "status": "A",
@@ -671,7 +672,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "10ed706b985aff0318ffac76dd5b9516cd7e2821"
+      "review_ref": "734a1e7431e88a2eb0acca79f1584de06f727aa4"
     },
     "tools/sendspin_probe.py": {
       "status": "A",
@@ -742,6 +743,20 @@
         "DEP"
       ],
       "review_ref": "4e55f7810b15d5bb5bb16b47ad258b6b2982ff22"
+    },
+    "tests/deployment/test_deploy_reconcile.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "734a1e7431e88a2eb0acca79f1584de06f727aa4"
+    },
+    "tools/deploy_reconcile.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "734a1e7431e88a2eb0acca79f1584de06f727aa4"
     }
   }
 }
