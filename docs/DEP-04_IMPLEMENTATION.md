@@ -421,3 +421,76 @@ remains mandatory. Actual host, interpreter and GPIO effects are mocked;
 tests use real private backup verification and file copies. CI pending.
 Remaining DEP-04.5: guided install, persistent phase inspection/reconciliation
 and current-runtime verification. DEP-04.6: native update/rollback.
+
+## DEP-04.5b — guided installation orchestration
+
+DEP-04.5a PR #3 passed regression 49063907816 (four jobs) and traceability
+49063907821 at 7463d2a. Merged as b8e62195ea2e15a474108183d5ce3b1f487d3353
+with the same tree. The DEP-04.5b feature branch introduces the install
+command, composing existing CLI phases without duplicating their logic.
+
+The operator first completes independent host recovery backup, host
+ownership/privilege review and reversible move-aside of the previous
+installation (DEP-05), then obtains the exact reviewed clean checkout at
+the final path. No cloning, moving, deleting, resetting or host cleanup
+is performed automatically by install. Existing working Alice is not a
+valid installation target without those gates.
+
+Two invocations deliberately separate preparation from physical activation:
+
+```sh
+# Example only: replace placeholders with reviewed values, not a live instruction.
+python3 -B tools/deploy.py install --root ROOT --user USER --revision NEW_SHA \
+  --backup BACKUP_DIR --backup-revision OLD_SHA \
+  --confirm-quiescent --confirm-host-reviewed
+# Independently review wiring/pinmux, audio, idle hardware, clearance and local stop.
+python3 -B tools/deploy.py install --root ROOT --user USER --revision NEW_SHA \
+  --backup BACKUP_DIR --backup-revision OLD_SHA \
+  --confirm-quiescent --confirm-host-reviewed --confirm-hardware-reviewed
+```
+
+For a genuinely new installation with a previously reviewed private .env,
+substitute --fresh-install for both backup options. Fresh mode explicitly
+opts out of application-data import, not the host review/recovery requirement.
+First invocation with hardware approval is rejected. Second invocation
+without it reports the recorded ready state (not a renewed health check).
+Both use exact checkout and service-user identity.
+
+Phase order: plan -> optional seed-config -> prepare -> optional import-data
+-> durable ready receipt. After separate approval, reverify the same snapshot
+and rerun its idempotent import before activate -> verify -> complete.
+Completed invocations verify rather than start again. Post-prepare children
+use root/venv/bin/python; the other phases use the invoking interpreter.
+Child errors are sanitized; no raw output printed. Each phase independently
+checks the same reviewed checkout and uses the existing native contracts.
+No new runtime parser, package transaction or updater.
+
+Private Git-ignored .env.deploy-install.json records mode, root, user,
+new and backup source revision, snapshot fingerprint, phase and step. It
+lives outside state/ to preserve the clean-root preparation invariant.
+Reuse native storage.transaction for the orchestration lock
+(.env.deploy-install.json.lock); the existing phase functions acquire
+native operation.lock separately. This serializes install invocations,
+not arbitrary external manual commands. Operator quiescence remains
+mandatory. Activation checks that a recorded installation has reached
+the authorized activation step, its coordinator holds the lock, and
+its requested backup import receipt matches. No security boundary
+against a malicious same-user process is claimed.
+
+Caught failure preserves evidence and blocks blind reruns. A crash may
+leave a preparing/activating receipt, and a failed final verify may
+leave workers already active; the receipt is not proof of safe shutdown.
+Inspect actual service state before any recovery. No automatic rollback
+of APT, host changes or user data. Interrupted transaction reconciliation
+(DEP-04.5c), general verification after normal configuration changes or
+managed updates (DEP-04.5d), full cross-phase/native dispatch qualification
+and DEP-05 host recovery remain open. The completed-install verify is
+still the initial-baseline verifier. Reuse of completed backup-mode
+install requires the verified backup to remain accessible. No physical
+operation or acceptance performed.
+
+Mock tests cover sequence, separate authorization, fresh/backup modes,
+failure boundaries, changed snapshot, repeat execution, active coordinator
+and import guard, child interpreter and sanitized errors. Child commands
+are mocked in orchestration tests; full end-to-end installation is not
+yet qualified. CI pending at commit.

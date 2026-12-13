@@ -140,6 +140,8 @@ def activate(root, user, revision, templates, query, *, run=deploy_host.run_priv
     with prep.operation_lock(root):
         prep.require(not os.path.lexists(path), "Prior activation requires reconciliation")
         digest = validate_prepared(root, user, revision, templates)
+        from tools.deploy_install import activation_gate
+        activation_gate(root, user, revision)
         from billy_runtime import updates
         from tools.deploy_import import RECEIPT as IMPORT_RECEIPT
         if os.path.lexists(root / IMPORT_RECEIPT):
