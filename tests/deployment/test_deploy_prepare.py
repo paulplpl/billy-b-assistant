@@ -25,12 +25,20 @@ def setup(tmp_path, monkeypatch):
     digest = hashlib.sha256(lock.read_bytes()).hexdigest()
     calls = []
     monkeypatch.setattr(prep, "service_contract", lambda *a, **k: calls.append("services"))
+    monkeypatch.setattr(prep.deploy_host, "absent_units", lambda *a: None)
+    monkeypatch.setattr(prep.deploy_host, "native_host_preflight", lambda *a: None)
+    monkeypatch.setattr(prep.deploy_host, "native_host_receipt", lambda *a: {"synthetic": {"state": "present"}})
+    def register(templates, *a, **k):
+        calls.append("registration")
+        return prep.deploy_host.unit_hashes(templates)
+    monkeypatch.setattr(prep.deploy_host, "register", register)
     monkeypatch.setattr(prep.environments, "lock_profile", lambda: profile)
     monkeypatch.setattr(prep.system_packages, "check", lambda *a: {"state": "ready"})
 
     def packages(source, target, progress, *, repair):
         assert source == target == root and not repair
         assert not (root / "venv").exists()
+        assert "registration" in calls
         calls.append("packages")
 
     def environment(release, *, source, directory):
@@ -54,7 +62,7 @@ def setup(tmp_path, monkeypatch):
 
 
 def run(root):
-    return prep.prepare(root, "operator", REV, {}, lambda _: None)
+    return prep.prepare(root, "operator", REV, {name: "synthetic" for name in prep.UNIT_NAMES}, lambda _: None)
 
 
 def test_prepare_and_verified_noop(setup):
@@ -66,7 +74,7 @@ def test_prepare_and_verified_noop(setup):
     assert (root / "venv/bin/python").is_file()
     assert json.loads((root / prep.RECEIPT).read_text())["phase"] == "prepared"
     assert run(root)["reused"]
-    assert calls.count("packages") == calls.count("environment") == 1
+    assert calls.count("packages") == calls.count("environment") == calls.count("registration") == 1
 
 
 @pytest.mark.parametrize("kind", ["directory", "dangling", "old-state"])
@@ -156,7 +164,7 @@ def test_unknown_dropin_rejected(tmp_path, monkeypatch):
     templates = {name: "[Service]\nUser=operator\n" for name in prep.UNIT_NAMES}
     for name, text in templates.items():
         (units / name).write_text(text)
-    monkeypatch.setattr(prep, "regular", lambda *a: None)
+    monkeypatch.setattr(prep.deploy_host, "verify_unit_file", lambda *a: None)
     def query(args):
         name, prop = args[2], args[4]
         return {"LoadState": "loaded", "FragmentPath": str(units / name),
@@ -165,3 +173,28 @@ def test_unknown_dropin_rejected(tmp_path, monkeypatch):
                 "DropInPaths": "/unexpected.conf"}[prop]
     with pytest.raises(ValueError, match="Unreviewed service override"):
         prep.service_contract(root, templates, query, unit_dir=units)
+
+
+def test_registration_failure_blocks_packages(setup, monkeypatch):
+    root, calls = setup
+    def fail(*a, **k):
+        raise ValueError("synthetic registration failure")
+    monkeypatch.setattr(prep.deploy_host, "register", fail)
+    with pytest.raises(ValueError):
+        run(root)
+    receipt = json.loads((root / prep.RECEIPT).read_text())
+    assert receipt["phase"] == "interrupted"
+    assert receipt["host_registration"] == "planned"
+    assert set(receipt["unit_sha256"]) == set(prep.UNIT_NAMES)
+    assert "packages" not in calls
+    with pytest.raises(ValueError):
+        run(root)
+
+
+def test_changed_host_receipt_blocks_reuse(setup, monkeypatch):
+    root, calls = setup
+    run(root)
+    monkeypatch.setattr(prep.deploy_host, "native_host_receipt", lambda *a: {})
+    with pytest.raises(ValueError, match="Native host artifacts changed"):
+        run(root)
+    assert calls.count("registration") == 1
