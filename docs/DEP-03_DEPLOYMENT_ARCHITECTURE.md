@@ -152,3 +152,57 @@ mutation or hardware from CI. Review exact candidate CI before device
 installation. No field release until owner approves supervised gate.
 Remaining full field security/resilience and Bluetooth transport tests
 are not closed by DEP-03.
+
+## DEP-05 host cleanup and ownership audit (owner-approved refinement)
+
+A clean application root alone is insufficient. Before DEP-06, inventory
+and classify nonstandard host and service-user configuration, including
+manual test artifacts and prior installer side effects. DEP-04 must define
+the installer-owned file/service manifest and safe replacement rules;
+DEP-05 must reconcile actual host inventory against that manifest before
+cleanup. No automatic blanket deletion of /etc or package-owned files.
+
+Inventory at least:
+- /etc/systemd/system and user systemd units, drop-ins, enablement links,
+  legacy services, timers, /usr/local/{bin,sbin}, scheduled jobs and linger.
+- /etc/sudoers.d, /etc/dbus-1/system.d, /etc/bluetooth,
+  /etc/pipewire, /etc/wireplumber, service-user .config and local audio rules.
+- /etc/systemd/journald.conf.d, /etc/NetworkManager and /etc/netplan;
+  temporary hotspot/DNS artifacts, test rollback/diagnostic scripts and logs.
+- /etc/asound.conf, service-user .asoundrc, ALSA state, /etc/udev/rules.d,
+  /etc/modules-load.d, /etc/modprobe.d, /boot/firmware and package-owned
+  changes, including executable capabilities.
+- Installed/manual packages, APT sources/pins and previous installation
+  paths, device data and independent recovery copies.
+
+Use read-only metadata, package ownership/conffile verification, unit
+properties and local content comparison; filenames alone do not establish
+ownership. Keep raw config, credentials, journals and backups private.
+Compare against a matching Trixie package/OS baseline where available;
+record uncertainty when original state cannot be established.
+
+Classify every discovered nonstandard item: installer-managed
+(remove/recreate), test-only (remove after backup), obsolete legacy
+(restore package/default only when safe), device/OS prerequisite
+(preserve or explicitly migrate), or unknown (investigate before mutation).
+Record path, purpose, owner, prior enabled state, backup and rollback,
+disposition and verification. Keep native working NM profiles, SSH access,
+verified hardware calibration/pinmux, private data and independent recovery
+backup; do not remove network, Bluetooth packages, user privileges or
+unrelated system settings merely because they differ from defaults.
+Bluetooth integration remains in scope for native regeneration. Bounded
+persistent logging is an intended installer-managed setting, but do not
+purge existing evidence as a cleanup side effect.
+
+Only after reviewed DEP-04 implementation, verified recovery copy and
+owner approval: stop/disable old Billy services; quarantine old root,
+units and confirmed artifacts; restore reviewed OS defaults where safe;
+verify no stale Billy services/units or venv are usable by the new install.
+Do not start competing instances or alter the active network implicitly.
+Native package inventory is not proof of a fresh OS install; do not
+purge/reinstall packages indiscriminately. Record retained prerequisites
+and host differences. New tool must recreate every required Billy-owned
+host artifact from source, with receipt; compare post-install manifest
+and effective configuration against pre-install inventory. Unknown
+artifacts and independent network/privilege recovery remain explicit gates.
+No cleanup executed by this design update.
