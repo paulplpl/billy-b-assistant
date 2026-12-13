@@ -65,6 +65,8 @@ def validate_prepared(root, user, revision, templates):
     prep.require(deploy_host.native_host_receipt(user) == record.get("native_host"),
                  "Host artifacts differ from preparation")
     native_configuration(root, candidate)
+    prep.require(prep.system_packages.check(root, root)["state"] == "ready",
+                 "Native package prerequisites need attention")
     baseline_only(root)
     return digest
 
@@ -74,14 +76,15 @@ def unit_state(query, name, prop):
 
 
 def worker_status(query, *, enabled):
-    return all(unit_state(query, name, "ActiveState") == "active"
-               and unit_state(query, name, "SubState") == "running"
-               and unit_state(query, name, "UnitFileState") == ("enabled" if enabled else "disabled")
-               and unit_state(query, name, "NRestarts") == "0"
-               and unit_state(query, name, "MainPID") is not None
-               and unit_state(query, name, "MainPID").isdigit()
-               and int(unit_state(query, name, "MainPID")) > 0
-               for name in WORKERS)
+    for name in WORKERS:
+        pid = unit_state(query, name, "MainPID")
+        if not (pid and pid.isdigit() and int(pid) > 0
+                and unit_state(query, name, "ActiveState") == "active"
+                and unit_state(query, name, "SubState") == "running"
+                and unit_state(query, name, "UnitFileState") == ("enabled" if enabled else "disabled")
+                and unit_state(query, name, "NRestarts") == "0"):
+            return False
+    return True
 
 
 def health_evidence(root, digest, started):
