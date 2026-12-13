@@ -19,7 +19,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import canary_preflight, deploy_backup, deploy_prepare
+from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate
 
 FORK = "https://github.com/paulplpl/billy-b-assistant.git"
 ORIGINS = {FORK, FORK.removesuffix(".git")}
@@ -204,7 +204,7 @@ def collect(root, user, revision):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "prepare"))
+    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "prepare", "activate", "verify"))
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--user", required=True)
     parser.add_argument("--revision", required=True, help="Reviewed source/backup commit SHA")
@@ -214,7 +214,33 @@ def main(argv=None):
                         help="Confirm all application writers have stopped (backup or prepare)")
     parser.add_argument("--confirm-host-reviewed", action="store_true",
                         help="Confirm independent recovery backup, host audit and native package/BT changes (prepare only)")
+    parser.add_argument("--confirm-hardware-reviewed", action="store_true",
+                        help="Confirm wiring, pinmux, audio, physical clearance and supervised idle device (activate only)")
     args = parser.parse_args(argv)
+    if args.command in ("activate", "verify"):
+        activating = args.command == "activate"
+        if (args.backup or args.destination or args.confirm_host_reviewed
+                or args.confirm_quiescent != activating or args.confirm_hardware_reviewed != activating):
+            parser.error("Activate requires --confirm-quiescent and --confirm-hardware-reviewed; verify accepts neither")
+        try:
+            root = safe_identity(args.root, args.user, args.revision)
+            if Path(__file__).resolve().parents[1] != root or os.getuid() == 0 or pwd.getpwnam(args.user).pw_uid != os.getuid():
+                raise ValueError("Wrong checkout or service account")
+            report = collect(root, args.user, args.revision)
+            exceptions = {"unit:" + name for name in deploy_prepare.UNIT_NAMES} | {"bootstrap"}
+            if any(c["status"] == "BLOCK" and c["check"] not in exceptions for c in report["checks"]):
+                raise ValueError("Preflight blocked")
+            if activating and query(["sudo", "-n", "true"]) is None:
+                raise ValueError("Reviewed sudo policy required")
+            operation = deploy_activate.activate if activating else deploy_activate.verify
+            result = operation(root, args.user, args.revision, render_units(root, args.user, args.revision), query)
+            print(json.dumps(result, indent=2))
+            return 0
+        except (ValueError, KeyError, OSError, RuntimeError, TypeError, KeyboardInterrupt):
+            print("Activation or verification failed. Inspect local receipt and actual service state; stop the device manually if shutdown is not confirmed. No physical acceptance implied.", file=sys.stderr)
+            return 1
+    if args.confirm_hardware_reviewed:
+        parser.error("--confirm-hardware-reviewed is only valid for activate")
     if args.command == "prepare":
         if args.backup or args.destination or not args.confirm_quiescent or not args.confirm_host_reviewed:
             parser.error("Prepare requires --confirm-quiescent and --confirm-host-reviewed; no snapshot options")
