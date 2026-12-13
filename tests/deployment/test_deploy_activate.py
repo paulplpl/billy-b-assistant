@@ -181,3 +181,60 @@ def test_activation_confirmation_required(monkeypatch):
         deploy.main(["activate", "--root", "/home/operator/billy",
                      "--user", "operator", "--revision", REV, "--confirm-quiescent"])
     assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("extra", [
+    "BUTTON_PIN=17\n",  # duplicate assignment
+    "GPIO_RESERVED_PINS=17\n",  # physical collision
+    "MOCKFISH=true\n",
+])
+def test_native_config_rejects_invalid_pilot(tmp_path, monkeypatch, extra):
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    monkeypatch.setattr(act.sys, "prefix", str(candidate))
+    monkeypatch.setattr(act.sys, "version_info", (3, 13, 5))
+    (tmp_path / ".env").write_text(
+        "MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\n"
+        "MOTOR_TAIL_PIN=27\nBUTTON_PIN=24\n" + extra)
+    with pytest.raises(ValueError):
+        act.native_configuration(tmp_path, candidate)
+
+
+def test_native_config_accepts_explicit_hardware_b(tmp_path, monkeypatch):
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    monkeypatch.setattr(act.sys, "prefix", str(candidate))
+    monkeypatch.setattr(act.sys, "version_info", (3, 13, 5))
+    path = tmp_path / ".env"
+    path.write_text("MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\n"
+                    "MOTOR_TAIL_PIN=27\nBUTTON_PIN=24\n")
+    act.native_configuration(tmp_path, candidate)
+    path.write_text("MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\nMOTOR_TAIL_PIN=27\n")
+    with pytest.raises(ValueError, match="physical GPIO"):
+        act.native_configuration(tmp_path, candidate)
+
+
+def test_actual_native_health_gate(tmp_path, monkeypatch):
+    import hashlib
+    from billy_runtime import updates
+    from billy_runtime.recovery import Recovery
+    raw = b"FLASK_PORT=8080\n"
+    (tmp_path / ".env").write_bytes(raw)
+    digest = hashlib.sha256(raw).hexdigest()
+    runtime = tmp_path / "reports"
+    runtime.mkdir()
+    monkeypatch.setattr(act, "runtime_directory", lambda root: runtime)
+    monkeypatch.setattr(updates, "runtime_directory", lambda root: runtime)
+    monkeypatch.setattr(Recovery, "read_state", lambda self: {
+        "mode": "healthy", "good": digest, "needs_setup": False})
+    now = time.time()
+    record = {"since": now - 45, "seen": now, "revision": digest,
+              "software": act.SOFTWARE, "effective": "synthetic", "healthy": True,
+              "identity": "worker"}
+    for role in ("core", "web"):
+        (runtime / f"{role}.json").write_text(json.dumps(record))
+    assert act.health_evidence(tmp_path, digest, now - 60)
+    for change in ({"effective": "different"}, {"software": "other:release"},
+                   {"seen": now - 20}, {"since": now - 5}, {"healthy": False}):
+        (runtime / "web.json").write_text(json.dumps({**record, **change}))
+        assert not act.health_evidence(tmp_path, digest, now - 60)
