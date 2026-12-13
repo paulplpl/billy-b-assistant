@@ -120,13 +120,15 @@
         "4e55f7810b15d5bb5bb16b47ad258b6b2982ff22",
         "734a1e7431e88a2eb0acca79f1584de06f727aa4",
         "d5bd58d658e8b47288785f19a13ab8003149756b",
-        "886364d21a5e9d66e2e72efcfae62cb6612a8360"
+        "886364d21a5e9d66e2e72efcfae62cb6612a8360",
+        "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
       ],
       "evidence": [
         "docs/DEP-03_DEPLOYMENT_ARCHITECTURE.md",
         "docs/DEP-04_IMPLEMENTATION.md",
         "tests/deployment/test_deploy_activate.py",
-        "tests/deployment/test_update_process.py"
+        "tests/deployment/test_update_process.py",
+        "tests/deployment/test_deploy_managed.py"
       ],
       "disposition": "standalone orchestration; simplify duplication before acceptance"
     },
@@ -329,9 +331,10 @@
     "billy_runtime/updates.py": {
       "status": "M",
       "groups": [
-        "RELEASE"
+        "RELEASE",
+        "DEP"
       ],
-      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
     },
     "dependencies/sendspin-prototype.in": {
       "status": "A",
@@ -440,7 +443,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
     },
     "docs/FFMPEG_OFFLOAD.md": {
       "status": "A",
@@ -551,9 +554,10 @@
     "tests/deployment/test_updates.py": {
       "status": "M",
       "groups": [
-        "RELEASE"
+        "RELEASE",
+        "DEP"
       ],
-      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
     },
     "tests/test_alsa_test.py": {
       "status": "A",
@@ -647,7 +651,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
     },
     "tools/deploy_activate.py": {
       "status": "A",
@@ -781,6 +785,20 @@
         "DEP"
       ],
       "review_ref": "886364d21a5e9d66e2e72efcfae62cb6612a8360"
+    },
+    "tools/deploy_managed.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
+    },
+    "tests/deployment/test_deploy_managed.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
     }
   }
 }

@@ -19,7 +19,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host, deploy_import, deploy_install, deploy_reconcile, deploy_verify
+from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host, deploy_import, deploy_install, deploy_reconcile, deploy_verify, deploy_managed
 
 FORK = "https://github.com/paulplpl/billy-b-assistant.git"
 ORIGINS = {FORK, FORK.removesuffix(".git")}
@@ -215,7 +215,7 @@ def collect(root, user, revision, *, phase="plan"):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "seed-config", "prepare", "import-data", "activate", "verify", "install", "inspect-install", "reconcile-install"))
+    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "seed-config", "prepare", "import-data", "activate", "verify", "install", "inspect-install", "reconcile-install", "update", "rollback", "update-status"))
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--user", required=True)
     parser.add_argument("--revision", required=True, help="Reviewed source/backup commit SHA")
@@ -234,7 +234,48 @@ def main(argv=None):
                         help="Explicit interrupted-install reconciliation action")
     parser.add_argument("--initial-baseline", action="store_true",
                         help="Strict initial activation evidence check (verify only)")
+    parser.add_argument("--release", help="Exact approved fork version tag (update only)")
+    parser.add_argument("--target-commit", help="Exact approved release SHA (update/rollback)")
+    parser.add_argument("--job-id", help="Native submission ID (update-status only)")
+    parser.add_argument("--confirm-idle", action="store_true",
+                        help="Confirm supervised idle device and no competing operator (update/rollback)")
     args = parser.parse_args(argv)
+    if args.command in ("update", "rollback", "update-status"):
+        submitting = args.command != "update-status"
+        if (args.destination or args.fresh_install or args.recovery_action
+                or args.initial_baseline or args.backup_revision
+                or args.confirm_quiescent or args.confirm_hardware_reviewed
+                or bool(args.release) != (args.command == "update")
+                or bool(args.target_commit) != submitting
+                or bool(args.backup) != submitting
+                or args.confirm_idle != submitting
+                or args.confirm_host_reviewed != submitting
+                or bool(args.job_id) == submitting):
+            parser.error("Update/rollback require approved target, current backup, host review and idle confirmation; update also requires release. Status requires job ID only.")
+        try:
+            root = safe_identity(args.root, args.user, args.revision)
+            if Path(__file__).resolve().parents[1] != root or os.getuid() == 0 or pwd.getpwnam(args.user).pw_uid != os.getuid():
+                raise ValueError("Wrong checkout or service account")
+            if not collect(root, args.user, args.revision, phase="verify")["preliminary_checks_pass"]:
+                raise ValueError("Preflight blocked")
+            templates = render_units(root, args.user, args.revision)
+            if submitting:
+                if query(["sudo", "-n", "true"]) is None:
+                    raise ValueError("Reviewed sudo policy required")
+                result = deploy_managed.submit(
+                    root, args.user, args.revision, templates, query, args.command,
+                    snapshot=args.backup, version=args.release, commit=args.target_commit)
+                print(json.dumps(result, indent=2))
+                return 0  # Submission only; never a completed-update success.
+            result = deploy_managed.status(root, args.user, args.revision, templates, query, args.job_id)
+            print(json.dumps(result, indent=2))
+            return 0 if result["operation_succeeded"] else 1 if result["terminal"] else 2
+        except (ValueError, KeyError, OSError, RuntimeError, TypeError, ImportError,
+                subprocess.SubprocessError, KeyboardInterrupt):
+            print("Managed operation blocked or submission uncertain. Inspect native status locally before retrying; no completion or physical acceptance implied.", file=sys.stderr)
+            return 1
+    if args.release or args.target_commit or args.job_id or args.confirm_idle:
+        parser.error("Managed software options require update, rollback or update-status")
     if args.initial_baseline and args.command != "verify":
         parser.error("--initial-baseline is only valid for verify")
     if args.command in ("inspect-install", "reconcile-install"):
