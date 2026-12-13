@@ -56,7 +56,8 @@ def private_config(root):
     require(stat.S_IMODE(info.st_mode) == 0o600, "Configuration must have mode 0600")
     # Native package setup reads these keys without importing dotenv.
     # Require exact explicit pilot values before any host modification.
-    text = path.read_text(encoding="utf-8")
+    raw = path.read_bytes()
+    text = raw.decode("utf-8")
     for key, expected in (("WIFI_ONBOARDING_MODE", "unified"),
                           ("BLUETOOTH_AUTO_SWITCH", "false"),
                           ("BILLY_DEVICE", "fish")):
@@ -71,7 +72,7 @@ def private_config(root):
                 "Pilot configuration requires explicit approved settings")
     require(not (root / "private").exists(),
             "Private device extensions require separate review")
-    return hashlib.sha256(text.encode()).hexdigest()
+    return hashlib.sha256(raw).hexdigest()
 
 
 def service_contract(root, templates, query, *, unit_dir=Path("/etc/systemd/system"),
