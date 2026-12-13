@@ -141,6 +141,15 @@ def activate(root, user, revision, templates, query, *, run=deploy_host.run_priv
         prep.require(not os.path.lexists(path), "Prior activation requires reconciliation")
         digest = validate_prepared(root, user, revision, templates)
         from billy_runtime import updates
+        from tools.deploy_import import RECEIPT as IMPORT_RECEIPT
+        if os.path.lexists(root / IMPORT_RECEIPT):
+            imported = read_record(root / IMPORT_RECEIPT)
+            prep.require(imported.get("phase") == "imported"
+                         and imported.get("root") == str(root)
+                         and imported.get("user") == user
+                         and imported.get("revision") == revision
+                         and imported.get("config_sha256") == digest,
+                         "Data import requires reconciliation before activation")
         prep.service_contract(root, templates, query)
         prep.require(not os.path.lexists(root / "state/recovery"),
                      "Existing recovery state requires native review")

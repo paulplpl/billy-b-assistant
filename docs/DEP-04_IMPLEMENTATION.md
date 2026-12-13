@@ -362,3 +362,62 @@ No live restore, service activation, upstream runtime edit, device cleanup,
 main merge or release. These corrections remove competing semantics, not
 necessarily net lines of code. Registry repins only changed paths after
 source review; final CI is required before integration acceptance.
+
+## DEP-04.5a — verified initial configuration and data import
+
+DEP-04.4a PR #2 merged as fc8a6b685c823c33c29f41d970179f5852379783.
+Source candidate 03f59ba passed regression 49062984804 (all four jobs)
+and traceability 49062984824; the merge tree is identical to the tested
+candidate. No native runtime changes. Work continues on
+feature/dep-04-5-install. This is the first DEP-04.5 increment, not the
+complete one-stop installation or a live recovery implementation.
+
+Resolve UTR-D02 import ordering for a same-path clean reinstall:
+1. DEP-05 separately verifies independent recovery media, reconciles host
+   ownership, stops the old installation and moves it aside without deleting
+   it. New checkout at the original absolute root, exact reviewed new SHA.
+2. seed-config: verify the original private backup using its original
+   SHA, owner and root. Exclusively create mode-0600 .env (or accept an
+   identical existing private file), require Git-ignored path, no old
+   state/venv/private directory and absent host units. Verify checksum and
+   native package mode/device. This is staging, not full validation.
+3. prepare: native package setup, full native configuration validation
+   in locked candidate, and disabled units/bootstrap publication.
+4. import-data: run with the prepared interpreter and both units disabled.
+   Verify the exact prepared receipt, native configuration and backup;
+   require the prepared .env to equal the backed-up .env. Derive allowable
+   ordinary data paths from native updates.SHARED excluding state, plus
+   persona.ini and explicitly classified state/last_song.json. Import only
+   files that are absent and Git-ignored, or accept identical existing
+   files (tracked defaults stay unchanged). Reject differing existing
+   assets, links, nonignored new files and unclassified paths. Keep all
+   private extension files in backup; stock-fish pilot never imports them.
+   No selection, recovery, update job or environment metadata copied.
+5. Explicit activation after successful import and physical review.
+
+CLI syntax (illustrative only; not authorization to run on Alice):
+```sh
+python3 -B tools/deploy.py seed-config --root ROOT --user USER --revision NEW_SHA \
+  --backup BACKUP_DIR --backup-revision OLD_SHA --confirm-quiescent
+# existing prepare command with its independent host approval
+ROOT/venv/bin/python -B tools/deploy.py import-data --root ROOT --user USER \
+  --revision NEW_SHA --backup BACKUP_DIR --backup-revision OLD_SHA --confirm-quiescent
+```
+
+Import holds native operation.lock and writes private state/deployment/import.json
+before checking/copying payload destinations. On failure preserve receipt,
+backup and already-copied files. Same verified snapshot may retry only if
+existing contents match exactly; a partial/truncated file or differing
+default needs manual reconciliation (no automated deletion/overwrite).
+A recorded incomplete import blocks activate. A standalone seed does not
+require a later import receipt: the future install orchestrator must enforce
+that sequencing for a requested backup restore. This phase does not handle
+cross-root migration, edits to imported .env, differing tracked default
+assets, omitted/unclassified data, general live restore, or native recovery
+approval. Existing configuration is never overwritten. No additional parser,
+copy engine or release state machine introduced. Backup path and source
+identity must be reverified; no private values printed. Operator quiescence
+remains mandatory. Actual host, interpreter and GPIO effects are mocked;
+tests use real private backup verification and file copies. CI pending.
+Remaining DEP-04.5: guided install, persistent phase inspection/reconciliation
+and current-runtime verification. DEP-04.6: native update/rollback.
