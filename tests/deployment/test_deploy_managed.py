@@ -26,7 +26,7 @@ def reviewed(runtime, monkeypatch):
             if "get-url" in args:
                 return "https://github.com/paulplpl/billy-b-assistant.git"
             if "ls-remote" in args:
-                return TARGET + "\\t" + args[3]
+                return TARGET + "\t" + args[3]
             raise AssertionError(args)
         return native_query(args)
     return root, folder, refresh, query, manifest, dispatch
