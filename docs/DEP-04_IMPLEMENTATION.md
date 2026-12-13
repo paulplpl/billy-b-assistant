@@ -297,3 +297,68 @@ explicit confirmation. CI pending at commit. No changes to Alice or main.
 Remaining: full host/privilege/preflight review, configuration import,
 safe interrupted transaction reconciliation, one-stop install, native
 update/rollback, actual baseline/candidate/recovery dispatch on Pi.
+
+## DEP-04.4a — native contract consolidation (UTR-04.1 corrective increment)
+
+Reviewed baseline 746a88c; traceability 49061118355 and regression 49061118316
+passed. Corrective work is isolated on fix/dep-04-4a-native-contracts. No
+changes to application/core, billy_runtime, native service templates or
+the physically tested source checkpoint.
+
+- UTR-D01/D03: separate private .env identity/hash from policy. Before
+  package preparation reuse native system_packages.onboarding_mode and
+  configured_device (stdlib-only); reject private extension paths.
+  In the locked candidate call native configuration.validate once and
+  require the same unified/stock-fish policy plus explicit
+  BLUETOOTH_AUTO_SWITCH=false. Accept native patch_env's quoted values.
+  During activation use the same policy function with explicit four GPIO
+  overrides and non-mock requirement. Native schema owns GPIO resolution;
+  the redundant second resolve_gpio call is removed. Activation's
+  candidate check still verifies the interpreter/manifest but does not
+  parse the same configuration twice.
+  **Boundary:** full native validation depends on dotenv in the locked
+  environment, so before the first package transaction only the native
+  package mode/device and private file checks run. Invalid full settings
+  may leave approved package/disabled-unit preparation effects, but cannot
+  publish the bootstrap or start workers. No alternate dotenv parser or
+  unpinned bootstrap package installation. A separately reviewed earlier
+  native validation path remains an option, not a prerequisite bypass.
+- UTR-D04: phase-specific preflight. Plan retains clean-root conflict and
+  minimum storage checks; prepare owns fresh/receipt-based unit and venv
+  verification. Activate/verify require a prepared link and existing .env,
+  and do not require installation headroom; insufficient environment-build
+  space is reported as a warning (never hidden). Reuse native
+  environments.MINIMUM_FREE_BYTES in canary preflight. Preliminary pass
+  is not full approval; ready_for_preparation is null when unassessed and
+  false when blocked. Legacy unit conflicts still block all phases.
+- UTR-D06: keep the small stdlib acquisition adapter on the exact native
+  operation.lock inode. Native updates.execute has no standalone lock API
+  and imports dotenv; importing it before bootstrap would introduce a
+  dependency. The test now holds the deployment lock and calls actual
+  native execute, asserting it cannot proceed to the job. Do not switch
+  to storage.transaction (different filename). Job queue race qualification
+  and safe initial-install interruption reconciliation remain pending.
+- UTR-D07: native updates.generation, VALIDATION_TIMEOUT and read_json
+  replace local baseline generation string, timeout and report decoding.
+  Keep native healthy predicate and installer-specific freshness, unit
+  state, recovery and config-drift checks. Baseline-only verification
+  remains intentionally restricted pending DEP-04.5/04.6.
+- UTR-D08: unit names, worker order and native Bluetooth artifact path list
+  come from deploy_host. Read-only inventory uses the same artifact list,
+  with account name rather than home-directory basename for linger.
+  Keep native helper as the only Bluetooth mutator; shared OS drift
+  classification, actual host ownership and privilege review remain open.
+- UTR-D09: added native patch_env roundtrip, native schema publication
+  failure, native updater lock contention, phase-specific storage and
+  shared inventory checks. Privileged commands, actual candidate interpreter
+  execution, GPIO and host effects are still mocked in the preparation
+  tests. Full cross-phase integration/native dispatch and actual Pi
+  qualification are not claimed.
+
+UTR-D02 staged data import, D05 current-runtime verification after ordinary
+settings changes/managed updates, D10 interrupted install reconciliation and
+remaining D09 integration/privilege coverage continue in DEP-04.5/04.6/04.7.
+No live restore, service activation, upstream runtime edit, device cleanup,
+main merge or release. These corrections remove competing semantics, not
+necessarily net lines of code. Registry repins only changed paths after
+source review; final CI is required before integration acceptance.
