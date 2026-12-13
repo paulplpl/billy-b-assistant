@@ -232,3 +232,68 @@ CI pending at this checkpoint. No physical operation, main merge, tag or
 release. Full preflight, config import, interrupted phase reconciliation,
 native supervisor dispatch, activation/health and native update/rollback
 remain open DEP-04 work.
+
+## DEP-04.4 — supervised initial activation and baseline verification
+
+DEP-04.3b regression run 49055630345 passed at bbe9d71, including the
+x86-64 and ARM64 Python matrix, UI and regression gate.
+
+The activate and verify commands use the prepared root/venv/bin/python,
+as the non-root service user. Activate additionally requires both
+--confirm-quiescent and --confirm-hardware-reviewed. These attest that
+the operator has verified wiring, pinmux/reserved pins, audio devices,
+physical clearance, idle hardware and a local stop/recovery path.
+Static native configuration validation does not establish these facts.
+All four physical BCM overrides must be present; do not silently select
+upstream defaults. The native validator checks collisions, duplicate
+keys, schema and GPIO layout. MOCKFISH=true is not accepted for this
+physical pilot command. No GPIO resources are claimed by the validator.
+
+Activation requires the same reviewed clean source, unchanged exact
+configuration bytes and prepared receipt, native package readiness,
+bootstrap manifest/link, and registered disabled unit definitions.
+Existing software selection/jobs or recovery directory block this
+initial-baseline-only operation. No manual editing or approval of
+native recovery state. Native recovery/configuration migration is
+still separate implementation work.
+
+Under the native operation lock, write activation.json before starting
+either worker. Start web and core while both remain disabled. Wait
+for native updates.healthy(root, "baseline:baseline") to establish
+two fresh worker reports, matching config/effective revision and
+30-second probation. Require the reports' healthy periods to begin
+after the current activation began, recovery mode healthy with the
+matching last-known-good digest, no runtime-error, both services
+active/running and zero systemd restarts. The nominal health deadline
+is 180 seconds; individual systemctl/inspection calls have their
+own bounded timeouts. Enable only the two workers after probation;
+recheck effective unit definitions, runtime health and configuration.
+Wi-Fi remains inactive and disabled.
+
+Caught startup/enablement failures trigger stop (core first) and
+disable of the two previously verified units; verify inactive and
+disabled state and record the result. A failed cleanup is explicitly
+reported as shutdown not confirmed; use local manual stop/recovery.
+Preserve native recovery evidence. SIGTERM is handled, but SIGKILL,
+power loss or failure to persist the receipt can leave services or
+enablement partially changed. No automatic reconciliation is claimed;
+a prior activation receipt blocks blind reactivation. Physical motor
+safety during a failure is not established by systemd state alone.
+
+Verify is a read-only check of the activated initial baseline, not
+general release/update status: receipt, source, native prerequisites,
+unit state and fresh native worker health must still match. A normal
+configuration change or managed update requires a later verification
+path. Both successful commands explicitly report physical_acceptance
+false; reboot, actual GPIO/audio/AI/music and MQTT/HA tests are DEP-09
+acceptance evidence (see DEP-T09 / DEP-06 and DEP-07), not simulated
+by this command. No device command is authorized at this checkpoint.
+
+Tests cover mocked start-before-enable ordering, read-only verification,
+partial start/enable failures, stop failure reporting, stale reports,
+recovery, restart detection, changed configuration, native GPIO
+validation, actual native health predicate with synthetic reports and
+explicit confirmation. CI pending at commit. No changes to Alice or main.
+Remaining: full host/privilege/preflight review, configuration import,
+safe interrupted transaction reconciliation, one-stop install, native
+update/rollback, actual baseline/candidate/recovery dispatch on Pi.
