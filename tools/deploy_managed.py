@@ -91,7 +91,8 @@ def status(root, user, revision, templates, query, identity):
     prep.require(terminal or state in updates.BUSY, "Unknown native job state")
     result = {"job_id": identity, "action": work["action"], "approved_commit": approved,
               "native_job_state": state, "terminal": terminal, "operation_succeeded": False,
-              "runtime_healthy": None, "selected_commit": None, "physical_acceptance": False}
+              "runtime_healthy": None, "selected_commit": None,
+              "configuration_matches_approval": None, "physical_acceptance": False}
     if not terminal:
         return result
     # A terminal native failure is never converted into success by healthy
@@ -102,9 +103,13 @@ def status(root, user, revision, templates, query, identity):
         prep.require(latest_job == work, "Native job changed during verification")
         result["runtime_healthy"] = report["runtime_healthy"]
         result["selected_commit"] = report["selected_commit"]
+        result["configuration_matches_approval"] = (
+            prep.private_config(root) == work.get("expected_config_sha256")
+        )
         candidate = work.get("candidate")
         result["operation_succeeded"] = (
             state == "complete" and result["runtime_healthy"]
+            and result["configuration_matches_approval"]
             and result["selected_commit"] == approved
             and isinstance(candidate, dict)
             and (selected or {}).get("current") == candidate
