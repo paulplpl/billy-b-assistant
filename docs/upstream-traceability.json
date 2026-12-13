@@ -119,12 +119,14 @@
         "a370e4014948795f01e79caf2843c3070a629dea",
         "4e55f7810b15d5bb5bb16b47ad258b6b2982ff22",
         "734a1e7431e88a2eb0acca79f1584de06f727aa4",
-        "d5bd58d658e8b47288785f19a13ab8003149756b"
+        "d5bd58d658e8b47288785f19a13ab8003149756b",
+        "886364d21a5e9d66e2e72efcfae62cb6612a8360"
       ],
       "evidence": [
         "docs/DEP-03_DEPLOYMENT_ARCHITECTURE.md",
         "docs/DEP-04_IMPLEMENTATION.md",
-        "tests/deployment/test_deploy_activate.py"
+        "tests/deployment/test_deploy_activate.py",
+        "tests/deployment/test_update_process.py"
       ],
       "disposition": "standalone orchestration; simplify duplication before acceptance"
     },
@@ -772,6 +774,13 @@
         "DEP"
       ],
       "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
+    },
+    "tests/deployment/test_update_process.py": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "886364d21a5e9d66e2e72efcfae62cb6612a8360"
     }
   }
 }
