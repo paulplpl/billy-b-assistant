@@ -635,3 +635,87 @@ rollback, malformed/invalid/trial selection, active jobs, stale reports,
 recovery, host drift, contention and changed state during verification.
 DEP-04.6 native update/rollback CLI and DEP-04.7 full contract acceptance
 remain outstanding. CI pending. No native runtime/application code modified.
+
+## DEP-04.6 — supervised native managed update and rollback
+
+DEP-04.5d corrected head cb93aea37cadecf74e63a6a806f85111b4bd21c4
+passed push regression 49066840919, PR regression 49066846187, push/PR
+traceability 49066840932/49066846216 and Pi installation 49066846230.
+PR #6 merged as 0ec9c88dd27c43d947fb6a8999af24d93e268f21; GitHub
+compare reports no tree differences from the tested head. The prior
+x86-64 failure was an incomplete HTTP body during worker handoff, in an
+upstream-identical test polling helper. A bounded IncompleteRead retry and
+focused test corrected the test harness, not the production supervisor.
+
+New commands, executed as the non-root service user from the unchanged
+reviewed bootstrap checkout with its original locked interpreter:
+
+```sh
+venv/bin/python -m tools.deploy update --root "$ROOT" --user "$USER" \
+  --revision "$BOOTSTRAP_SHA" --backup "$SNAPSHOT" \
+  --release "$APPROVED_TAG" --target-commit "$APPROVED_SHA" \
+  --confirm-host-reviewed --confirm-idle
+
+venv/bin/python -m tools.deploy rollback --root "$ROOT" --user "$USER" \
+  --revision "$BOOTSTRAP_SHA" --backup "$SNAPSHOT" \
+  --target-commit "$PREVIOUS_SHA" --confirm-host-reviewed --confirm-idle
+
+venv/bin/python -m tools.deploy update-status --root "$ROOT" --user "$USER" \
+  --revision "$BOOTSTRAP_SHA" --job-id "$NATIVE_JOB_ID"
+```
+
+These are interface examples, not authorized device commands. The operator
+must review independent host/SD recovery and a current private application
+snapshot made with all writers quiescent, then restart the existing healthy
+runtime, verify idle physical conditions, and prevent competing operators or
+settings edits during the operation. Snapshot verification binds to the
+bootstrap Git SHA and root, not the selected archive; the saved configuration
+digest must match current settings. Freshness of all other persistent data
+and the independent host/SD backup are operator gates, not established by
+the snapshot manifest alone. No automatic snapshot of a running device.
+
+Submission checks the exact original bootstrap and current native health,
+supported platform, fork origin and configured repository, native release
+channel, tag's peeled SHA or previous release record, backup and unchanged
+selection/job/configuration. Rollback resolves the actual previous native
+record and probes its schema with its own interpreter. No latest selection,
+new release creation, direct selection edits, implicit package repair,
+reinstall or competing updater. Submit through updates.queue, native
+systemd-run dispatch and native operation lock.
+
+A narrowly scoped native change adds optional approved commit, selection,
+prior job and configuration digest constraints to queue. Native web callers
+without these options remain compatible. Compare the prior job/selection
+under the native queue transaction; retain approved commit/selection/digest
+in the job and recheck selection/config before preparation and activation.
+For update, reject remote advertised tag mismatch before fetch, retain native
+fetch comparison, and recheck candidate identity before selection. For
+baseline rollback verify actual bootstrap HEAD and clean tracked tree.
+Native rollback and automatic failed probation recovery remain unchanged.
+Capture the submitted job ID under the queue transaction rather than returning
+another concurrent caller's job. No changes to selection/recovery schema,
+archive format, supervisor, package or environment implementation.
+
+Submission exit 0 means only accepted dispatch/queue, not successful
+installation. Native dispatch timeout can leave an accepted queued job.
+Read update-status with the exact returned job ID; exit 2 means pending,
+1 means failed/rolled_back/verification blocked or identity mismatch,
+0 means native complete, correct candidate and selected commit, current
+healthy runtime and configuration matching approval. Current runtime
+health is separate from historical job outcome. Status refuses superseded
+job IDs; native only retains the latest job, so retain sanitized output
+externally if evidence is required. No alternate job database. A terminal
+record with uncertain current health is not accepted. Physical acceptance
+is always false in these reports. Native message text is not printed.
+
+The approval checks narrow supported queue races, not an atomic transaction
+against arbitrary writers, hostile same-user processes or settings changes
+during probation. Native package/shared-data effects before activation are
+not rolled back. If state or config changes after preparation, refuse the
+switch; prepared/native host effects may remain. Native job status and
+archived commit fields are recorded identity, not cryptographic source
+attestation. No new host privilege grant, no device mutation from CI.
+Actual systemd dispatch, power interruption, data preservation/restore,
+motor safety and both hardware variants remain physical V&V. Full
+cross-phase integration tests and CLI documentation review remain DEP-04.7.
+CI pending for this feature branch.
