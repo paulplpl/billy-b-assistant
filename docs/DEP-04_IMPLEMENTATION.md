@@ -176,3 +176,59 @@ host artifact reconciliation, full preflight and configuration import,
 interrupted phase recovery, actual supervisor baseline/candidate/recovery
 dispatch, activation and update/rollback remain open. Do not move to
 DEP-05 cleanup until these implementation and CI gates are reviewed.
+
+## DEP-04.3b — ownership-aware systemd registration
+
+DEP-04.3a regression run 49055082059 passed at 20281da. This section
+supersedes its manual-unit-registration prerequisite and missing Wi-Fi
+check unit restriction. The automatic Wi-Fi check is now registered but
+remains disabled/inactive throughout preparation and the supervised pilot.
+Legacy Wi-Fi setup, separate Bluetooth and temporary V&V rollback units
+remain excluded. Existing host artifacts must be reconciled during DEP-05.
+
+Prepare now writes the intended unit hashes to its private receipt under
+the native operation lock before any privileged registration. The host
+module checks unit names, systemd state, destination paths, drop-ins and
+stale enablement links. It renders the three native units, copies them into
+a root-owned staging directory, verifies exact bytes and mode, and uses
+exclusive hard-link publication (ln -T without -f), not an overwrite.
+Only its own staging files are cleaned up. No start, enable, network
+migration, privilege grant, reboot or removal of existing unit files.
+Reload systemd and verify effective paths, users, launchers, disabled/
+inactive state and allowed realtime drop-in before package setup. A
+partial registration or failed reload retains installed files and an
+interrupted receipt for manual reconciliation; no automatic retry/cleanup.
+Do not run prepare against the current working Alice installation.
+
+Before native package setup, reject stale Billy-specific WirePlumber,
+D-Bus, realtime and obsolete sudoers artifacts. Review shared BlueZ config
+and linger state before allowing native changes. Require conventional HOME
+and XDG config locations. After preparation, record actual native artifact
+ownership, mode and SHA-256 in the private receipt. An exact prepared
+receipt is required to reuse the registered units; native artifact drift
+blocks reuse. These local hashes are not a cryptographic authorization
+boundary. Native helper still restarts Bluetooth/WirePlumber, enables user
+linger and modifies shared BlueZ settings, as previously approved.
+A native host artifact can be root-only on some hosts; an unreadable
+artifact is a preparation failure, not silently accepted.
+
+Host inventory now also identifies native/legacy captive-portal fragments
+and user linger. The inventory does not establish ownership of arbitrary
+host files; independent backup, package conffile comparison, actual host
+inventory and reviewed cleanup remain DEP-05 requirements. Native user
+service enablement and shared configuration effects need physical
+verification. Journald standardization and full privilege policy are still
+open; no sudoers entry is generated. The root Wi-Fi unit points to the
+native checkout script; its upstream privilege model requires explicit
+review before enabling or invoking it. Do not equate inactive registration
+with security qualification.
+
+Mocked tests cover exclusive publication, existing files/links/drop-ins,
+stale enablement, partial registration, competing destination creation,
+reload failure, unknown unit state and native artifact drift. Preparation
+tests now check registration precedes native packages, interruption
+preserves intent and successful reuse does not register again.
+CI pending at this checkpoint. No physical operation, main merge, tag or
+release. Full preflight, config import, interrupted phase reconciliation,
+native supervisor dispatch, activation/health and native update/rollback
+remain open DEP-04 work.
