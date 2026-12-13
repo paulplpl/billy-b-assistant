@@ -19,7 +19,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host, deploy_import, deploy_install, deploy_reconcile
+from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host, deploy_import, deploy_install, deploy_reconcile, deploy_verify
 
 FORK = "https://github.com/paulplpl/billy-b-assistant.git"
 ORIGINS = {FORK, FORK.removesuffix(".git")}
@@ -232,7 +232,11 @@ def main(argv=None):
                         help="Explicit new installation without application backup import (install only)")
     parser.add_argument("--recovery-action", choices=("resume-preparation", "finalize", "stop"),
                         help="Explicit interrupted-install reconciliation action")
+    parser.add_argument("--initial-baseline", action="store_true",
+                        help="Strict initial activation evidence check (verify only)")
     args = parser.parse_args(argv)
+    if args.initial_baseline and args.command != "verify":
+        parser.error("--initial-baseline is only valid for verify")
     if args.command in ("inspect-install", "reconcile-install"):
         inspecting = args.command == "inspect-install"
         if (args.destination or args.fresh_install or args.confirm_hardware_reviewed
@@ -342,7 +346,8 @@ def main(argv=None):
                 raise ValueError("Preflight blocked")
             if activating and query(["sudo", "-n", "true"]) is None:
                 raise ValueError("Reviewed sudo policy required")
-            operation = deploy_activate.activate if activating else deploy_activate.verify
+            operation = (deploy_activate.activate if activating else
+                         deploy_activate.verify if args.initial_baseline else deploy_verify.verify)
             result = operation(root, args.user, args.revision, render_units(root, args.user, args.revision), query)
             print(json.dumps(result, indent=2))
             return 0
