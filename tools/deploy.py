@@ -5,6 +5,7 @@ Initial installation commands require explicit preparation/activation approval.
 Run as the intended unprivileged service user. No live restore or cleanup.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -120,6 +121,62 @@ def query(args, *, cwd=None):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+def tracked_permissions(root, uid, query_fn):
+    """Check tracked files and their ancestors, without following directory links."""
+    entries = query_fn(["git", "ls-files", "-z"], cwd=root)
+    if entries is None:
+        return False
+    checked = set()
+    try:
+        for name in entries.split("\0"):
+            if not name:
+                continue
+            relative = Path(name)
+            if relative.is_absolute() or ".." in relative.parts:
+                return False
+            path = root
+            for index, part in enumerate(relative.parts):
+                path = path / part
+                if path in checked:
+                    continue
+                info = path.lstat()
+                leaf = index == len(relative.parts) - 1
+                if info.st_uid != uid:
+                    return False
+                if leaf and stat.S_ISLNK(info.st_mode):
+                    continue  # Tracked link itself; never follow it here.
+                if (not leaf and not stat.S_ISDIR(info.st_mode)
+                        or leaf and not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode))
+                        or info.st_mode & 0o022):
+                    return False
+                checked.add(path)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+@contextlib.contextmanager
+def preparation_progress():
+    """Keep native Python and inherited subprocess stdout out of CLI JSON."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    saved = os.dup(1)
+    try:
+        os.dup2(2, 1)
+        with contextlib.redirect_stdout(sys.stderr):
+            yield
+    finally:
+        try:
+            sys.stderr.flush()
+        finally:
+            os.dup2(saved, 1)
+            os.close(saved)
+
+
+def report_diagnostic(error):
+    print(deploy_install.DIAGNOSTIC_PREFIX + deploy_install.diagnostic(error), file=sys.stderr)
+
+
 def collect(root, user, revision, *, phase="plan"):
     if phase not in ("plan", "prepare", "activate", "verify"):
         raise ValueError("Unknown preflight phase")
@@ -133,8 +190,11 @@ def collect(root, user, revision, *, phase="plan"):
 
     check("identity", account.pw_uid != 0 and account.pw_uid == os.getuid(),
           "Run as the designated non-root service user")
-    check("root", root.is_dir() and root.stat().st_uid == account.pw_uid,
-          "Checkout must already exist at its final path and belong to service user")
+    root_meta = metadata(root)
+    check("root", root_meta.get("state") == "directory"
+          and root_meta.get("uid") == account.pw_uid
+          and not int(root_meta.get("mode", "777"), 8) & 0o022,
+          "Checkout must belong to service user and not be group/other-writable; use umask 022 before clone")
     head = query(["git", "rev-parse", "HEAD"], cwd=root)
     origin = query(["git", "remote", "get-url", "origin"], cwd=root)
     dirty = query(["git", "status", "--porcelain", "--untracked-files=normal"], cwd=root)
@@ -143,6 +203,8 @@ def collect(root, user, revision, *, phase="plan"):
     check("origin", origin in ORIGINS, "Authoritative fork HTTPS origin required")
     check("checkout", dirty == "", "Unexplained tracked/untracked changes block preparation")
     if phase == "plan":
+        check("tracked_permissions", tracked_permissions(root, account.pw_uid, query),
+              "Tracked files and parent directories must belong to service user and not be group/other-writable; inspect modes locally")
         check("bootstrap", metadata(root / "venv")["state"] == "absent",
               "Existing venv requires separate ownership/receipt verification; never overwrite")
     elif phase in ("activate", "verify"):
@@ -311,7 +373,8 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
             return 0
         except (ValueError, KeyError, OSError, RuntimeError, TypeError, ImportError,
-                subprocess.SubprocessError, KeyboardInterrupt):
+                subprocess.SubprocessError, KeyboardInterrupt) as exc:
+            report_diagnostic(exc)
             print("Inspection or reconciliation blocked. Check actual service state and private evidence locally; no safe shutdown is assumed.", file=sys.stderr)
             return 1
     if args.recovery_action:
@@ -340,7 +403,8 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
             return 0
         except (ValueError, KeyError, OSError, RuntimeError, TypeError, ImportError,
-                subprocess.SubprocessError, KeyboardInterrupt):
+                subprocess.SubprocessError, KeyboardInterrupt) as exc:
+            report_diagnostic(exc)
             print("Install blocked or interrupted. Inspect private receipts and actual service state; do not retry blindly. No physical acceptance implied.", file=sys.stderr)
             return 1
     if args.fresh_install:
@@ -368,7 +432,8 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
             return 0
         except (ValueError, KeyError, OSError, RuntimeError, TypeError, ImportError,
-                subprocess.SubprocessError, KeyboardInterrupt):
+                subprocess.SubprocessError, KeyboardInterrupt) as exc:
+            report_diagnostic(exc)
             print("Import blocked or interrupted; review private snapshot and destination locally. No activation authorized.", file=sys.stderr)
             return 1
     if args.backup_revision:
@@ -393,7 +458,8 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
             return 0
         except (ValueError, KeyError, OSError, RuntimeError, TypeError, ImportError,
-                subprocess.SubprocessError, KeyboardInterrupt):
+                subprocess.SubprocessError, KeyboardInterrupt) as exc:
+            report_diagnostic(exc)
             print("Activation or verification failed. Inspect local receipt and actual service state; stop the device manually if shutdown is not confirmed. No physical acceptance implied.", file=sys.stderr)
             return 1
     if args.confirm_hardware_reviewed:
@@ -412,12 +478,14 @@ def main(argv=None):
                 raise ValueError("Preflight blocked")
             if query(["sudo", "-n", "true"]) is None:
                 raise ValueError("Native package transaction needs reviewed sudo policy")
-            result = deploy_prepare.prepare(root, args.user, args.revision,
-                                            render_units(root, args.user, args.revision), query)
+            with preparation_progress():
+                result = deploy_prepare.prepare(root, args.user, args.revision,
+                                                render_units(root, args.user, args.revision), query)
             print(json.dumps(result, indent=2))
             return 0
         except (ValueError, KeyError, OSError, RuntimeError, ImportError,
-                subprocess.SubprocessError):
+                subprocess.SubprocessError) as exc:
+            report_diagnostic(exc)
             print("Preparation blocked or interrupted. No activation authorized; review private receipt and host state locally.", file=sys.stderr)
             return 1
     if args.confirm_host_reviewed:
