@@ -14,7 +14,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-REQUIRED_FREE_BYTES = 3 * 1024**3
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from billy_runtime.environments import MINIMUM_FREE_BYTES as REQUIRED_FREE_BYTES
 REQUIRED_COMMANDS = ("git", "dpkg-query")
 OPTIONAL_COMMANDS = ("ffmpeg",)
 BT_COMMANDS = ("bluetoothctl", "pw-cat", "pw-dump", "wireplumber")
@@ -56,7 +58,7 @@ def assess(*, system, machine, codename, python, free_bytes, uid,
     add("python", tuple(python[:2]) == (3, 13),
         ".".join(map(str, python)))
     add("free_space", free_bytes >= REQUIRED_FREE_BYTES,
-        f"{free_bytes / 1024**3:.1f} GiB free; minimum 3 GiB before environment preparation")
+        f"{free_bytes / 1024**3:.1f} GiB free; minimum {REQUIRED_FREE_BYTES / 1024**3:g} GiB before environment preparation")
     add("service_user", uid != 0, "Run as the intended non-root service user")
     for command in REQUIRED_COMMANDS + (BT_COMMANDS if bluetooth else ()):
         add(f"command:{command}", bool(commands.get(command)),
