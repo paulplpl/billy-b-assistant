@@ -117,13 +117,7 @@ def verify(root, user, revision, templates, query):
     # Stable pilot constraints remain distinct from the selected application schema.
     from billy_runtime.configuration import validate_bootstrap
     values = validate_bootstrap((root / ".env").read_bytes().decode("utf-8"), complete=True)
-    prep.package_policy(root)
-    prep.require(values.get("WIFI_ONBOARDING_MODE", "").lower() == "unified"
-                 and (values.get("BILLY_DEVICE") or "fish") == "fish"
-                 and values.get("BLUETOOTH_AUTO_SWITCH", "").lower() == "false"
-                 and all(values.get(key) for key in prep.GPIO_KEYS)
-                 and values.get("MOCKFISH", "false").lower() == "false",
-                 "Current configuration differs from approved pilot policy")
+    prep.validate_pilot_values(root, values, require_gpio=True)
     selected_configuration(root, source, python)
     prep.require(prep.system_packages.check(source, root)["state"] == "ready",
                  "Selected release system components need attention")
