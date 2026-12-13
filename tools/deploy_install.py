@@ -4,6 +4,7 @@ The checkout and independent recovery backup already exist. Initial install
 is deliberately split at the hardware approval boundary. No host cleanup,
 live replacement, or automatic interrupted transaction recovery.
 """
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -161,6 +162,20 @@ def activation_gate(root, user, revision):
     if not os.path.lexists(path):
         return
     record = read_receipt(root)
+    # A stale activating receipt is not permission to start. The parent
+    # must still hold the native storage.transaction orchestration lock.
+    lock = root / (RECEIPT + ".lock")
+    backup.private_file(lock, os.getuid())
+    fd = os.open(lock, os.O_RDWR | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            pass
+        else:
+            raise ValueError("Install coordinator is not active; reconcile first")
+    finally:
+        os.close(fd)
     prep.require(record.get("root") == str(root) and record.get("user") == user
                  and record.get("revision") == revision
                  and record.get("phase") == "activating" and record.get("step") == "activate",
