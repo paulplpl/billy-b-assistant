@@ -192,7 +192,8 @@ def test_native_config_rejects_invalid_pilot(tmp_path, monkeypatch, extra):
     candidate = tmp_path / "candidate"
     candidate.mkdir()
     monkeypatch.setattr(act.sys, "prefix", str(candidate))
-    monkeypatch.setattr(act.sys, "version_info", (3, 13, 5))
+    if act.sys.version_info[:2] != (3, 13):
+        pytest.skip("Physical pilot runtime is Python 3.13")
     (tmp_path / ".env").write_text(
         "MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\n"
         "MOTOR_TAIL_PIN=27\nBUTTON_PIN=24\n" + extra)
@@ -204,7 +205,8 @@ def test_native_config_accepts_explicit_hardware_b(tmp_path, monkeypatch):
     candidate = tmp_path / "candidate"
     candidate.mkdir()
     monkeypatch.setattr(act.sys, "prefix", str(candidate))
-    monkeypatch.setattr(act.sys, "version_info", (3, 13, 5))
+    if act.sys.version_info[:2] != (3, 13):
+        pytest.skip("Physical pilot runtime is Python 3.13")
     path = tmp_path / ".env"
     path.write_text("MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\n"
                     "MOTOR_TAIL_PIN=27\nBUTTON_PIN=24\n")
