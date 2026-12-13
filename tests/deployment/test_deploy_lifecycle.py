@@ -21,12 +21,13 @@ SOURCE = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize("fresh", [False, True])
-def test_complete_deployment_lifecycle(setup, monkeypatch, fresh):
+@pytest.mark.parametrize("pins", [(17, 22, 27, 24), (18, 14, 15, 23)], ids=["hardware-b", "hardware-a"])
+def test_complete_deployment_lifecycle(setup, monkeypatch, fresh, pins):
     root, preparation_calls = setup
     env = root / ".env"
     with env.open("a") as out:
-        out.write("MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\n"
-                  "MOTOR_TAIL_PIN=27\nBUTTON_PIN=24\n")
+        for name, pin in zip(prep.GPIO_KEYS, pins):
+            out.write(f"{name}={pin}\n")
     initial = env.read_bytes()
     (root / "setup/system").mkdir(parents=True)
     for name in prep.UNIT_NAMES:
