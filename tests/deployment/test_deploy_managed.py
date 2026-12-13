@@ -91,7 +91,8 @@ def test_terminal_job_separate_from_current_health(runtime, reviewed, state, exp
     root, folder, _, _, _, _ = reviewed
     candidate = updates.state(root)["current"]
     write(folder, "job.json", {"id": IDENTITY, "state": state, "action": "update",
-          "expected_commit": TARGET, "candidate": candidate})
+          "expected_commit": TARGET, "candidate": candidate,
+          "expected_config_sha256": hashlib.sha256((root / ".env").read_bytes()).hexdigest()})
     result = status(reviewed)
     assert result["terminal"] and result["runtime_healthy"]
     assert result["operation_succeeded"] is expected
@@ -120,3 +121,13 @@ def test_cli_rejects_incomplete_or_misplaced_approval(command, extra):
         deploy.main([command, "--root", "/tmp/billy", "--user", USER,
                      "--revision", REV, *extra])
     assert error.value.code == 2
+
+def test_healthy_complete_job_with_changed_config_not_accepted(runtime, reviewed):
+    managed(runtime)
+    root, folder, _, _, _, _ = reviewed
+    write(folder, "job.json", {"id": IDENTITY, "state": "complete", "action": "update",
+          "expected_commit": TARGET, "candidate": updates.state(root)["current"],
+          "expected_config_sha256": "0" * 64})
+    result = status(reviewed)
+    assert result["runtime_healthy"] and not result["configuration_matches_approval"]
+    assert not result["operation_succeeded"]
