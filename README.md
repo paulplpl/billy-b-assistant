@@ -49,6 +49,8 @@ Check out my Etsy page https://thingsfromthom.etsy.com/ to buy a pre-assembled v
 
 # Instructions
 
+> **Fork supervised pilot:** use [the reviewed deployment runbook](./docs/DEPLOYMENT_RUNBOOK.md) instead of the historical upstream setup instructions below. Do not run the legacy installer on a working device. CI does not authorize host cleanup, hardware activation or field release.
+
 ## A. Flash Raspberry Pi OS Lite
 
 Flash the operating system onto a microSD card using the [Raspberry Pi Imager](https://www.raspberrypi.com/software/).

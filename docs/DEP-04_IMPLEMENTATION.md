@@ -719,3 +719,42 @@ Actual systemd dispatch, power interruption, data preservation/restore,
 motor safety and both hardware variants remain physical V&V. Full
 cross-phase integration tests and CLI documentation review remain DEP-04.7.
 CI pending for this feature branch.
+
+## DEP-04.7 — lifecycle and interface acceptance candidate
+
+DEP-04.6 PR #7 exact head a7253bde73e63ed7533a3ca813beb51a22868a39
+passed push regression 49067921070, PR regression 49067934391, push/PR
+traceability 49067921057/49067934397 and Pi installation 49067934377
+(all 11 jobs). Merged as 5f0658aa76e09d108378c229a4e2b92f6d57e2f3
+with zero tree differences from the tested head.
+
+New test_deploy_lifecycle.py connects the actual install coordinator to
+actual preparation, import, activation, strict and general verification,
+backup/staging, native managed submission, execute and job verification.
+Parameterized fresh and backup-based installs with both explicit GPIO
+profiles. Real private filesystem operations, manifests, receipts,
+locking, native configuration parser, rendered native templates,
+effective service-contract checks, native shared-data linking, selection,
+recovery state and health predicates. Simulated clock advances probation
+without real delays. Assert separate hardware approval, no service
+mutation before ready, no repeated activation on rerun, unchanged
+bootstrap symlink and historical receipts, configuration and profile
+preservation, successful update/rollback and healthy automatic fallback
+reported as failed update. OS/account preflight, subprocess/interpreter
+execution, host ownership/registration, system packages, archive/environment
+construction, actual worker behavior and physical effects are synthetic.
+The existing native archive and real process handoff regressions remain
+separate evidence; do not equate simulated integration with real Pi dispatch.
+CI results pending.
+
+DEPLOYMENT_RUNBOOK.md consolidates the operator-facing interface and
+phase gates, explicitly replaces legacy upstream setup as the pilot path,
+and links from README. No change to application or deployment code in
+this increment. No automatic cleanup, live restore, unattended release,
+host privilege qualification or device actions. DEP-05 independent host
+and SD recovery inventory, DEP-06 clean application install, DEP-07 real
+configuration restore and update/rollback, DEP-08 second hardware and
+DEP-09 owner release decision remain open. DEP-T01/T03 host-dependent
+checks, T04/T05 actual Trixie environment/service/privilege effects,
+T06/T07 actual restart/interruption, T08 actual managed release/restore,
+and T09/T10 physical acceptance are not closed by synthetic tests.
