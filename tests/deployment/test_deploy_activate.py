@@ -9,6 +9,7 @@ from tools import deploy_activate as act
 
 REV = "a" * 40
 DIGEST = "b" * 64
+PILOT = "WIFI_ONBOARDING_MODE=\'unified\'\nBLUETOOTH_AUTO_SWITCH=\'false\'\n"
 
 
 @pytest.fixture
@@ -195,7 +196,7 @@ def test_native_config_rejects_invalid_pilot(tmp_path, monkeypatch, extra):
     if act.sys.version_info[:2] != (3, 13):
         pytest.skip("Physical pilot runtime is Python 3.13")
     (tmp_path / ".env").write_text(
-        "MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\n"
+        PILOT + "MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\n"
         "MOTOR_TAIL_PIN=27\nBUTTON_PIN=24\n" + extra)
     with pytest.raises(ValueError):
         act.native_configuration(tmp_path, candidate)
@@ -208,10 +209,10 @@ def test_native_config_accepts_explicit_hardware_b(tmp_path, monkeypatch):
     if act.sys.version_info[:2] != (3, 13):
         pytest.skip("Physical pilot runtime is Python 3.13")
     path = tmp_path / ".env"
-    path.write_text("MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\n"
+    path.write_text(PILOT + "MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\n"
                     "MOTOR_TAIL_PIN=27\nBUTTON_PIN=24\n")
     act.native_configuration(tmp_path, candidate)
-    path.write_text("MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\nMOTOR_TAIL_PIN=27\n")
+    path.write_text(PILOT + "MOTOR_HEAD_PIN=17\nMOTOR_MOUTH_PIN=22\nMOTOR_TAIL_PIN=27\n")
     with pytest.raises(ValueError, match="physical GPIO"):
         act.native_configuration(tmp_path, candidate)
 
@@ -231,7 +232,7 @@ def test_actual_native_health_gate(tmp_path, monkeypatch):
         "mode": "healthy", "good": digest, "needs_setup": False})
     now = time.time()
     record = {"since": now - 45, "seen": now, "revision": digest,
-              "software": act.SOFTWARE, "effective": "synthetic", "healthy": True,
+              "software": updates.generation(tmp_path), "effective": "synthetic", "healthy": True,
               "identity": "worker"}
     for role in ("core", "web"):
         (runtime / f"{role}.json").write_text(json.dumps(record))
