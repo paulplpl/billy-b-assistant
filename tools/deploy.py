@@ -246,7 +246,8 @@ def main(argv=None):
             result = operation(root, args.user, args.revision, render_units(root, args.user, args.revision), query)
             print(json.dumps(result, indent=2))
             return 0
-        except (ValueError, KeyError, OSError, RuntimeError, TypeError, KeyboardInterrupt):
+        except (ValueError, KeyError, OSError, RuntimeError, TypeError, ImportError,
+                subprocess.SubprocessError, KeyboardInterrupt):
             print("Activation or verification failed. Inspect local receipt and actual service state; stop the device manually if shutdown is not confirmed. No physical acceptance implied.", file=sys.stderr)
             return 1
     if args.confirm_hardware_reviewed:
@@ -269,7 +270,8 @@ def main(argv=None):
                                             render_units(root, args.user, args.revision), query)
             print(json.dumps(result, indent=2))
             return 0
-        except (ValueError, KeyError, OSError, RuntimeError):
+        except (ValueError, KeyError, OSError, RuntimeError, ImportError,
+                subprocess.SubprocessError):
             print("Preparation blocked or interrupted. No activation authorized; review private receipt and host state locally.", file=sys.stderr)
             return 1
     if args.confirm_host_reviewed:
