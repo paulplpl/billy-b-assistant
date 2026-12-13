@@ -57,7 +57,11 @@ def setup(tmp_path, monkeypatch):
 
     monkeypatch.setattr(prep.system_packages, "ensure", packages)
     monkeypatch.setattr(prep.environments, "prepare", environment)
-    monkeypatch.setattr(prep, "check_interpreter", lambda *a: calls.append("interpreter"))
+    def interpreter(root, python, probe, candidate):
+        calls.append("interpreter")
+        if "validate_pilot_configuration" in probe:
+            prep.validate_pilot_configuration(root)
+    monkeypatch.setattr(prep, "check_interpreter", interpreter)
     return root, calls
 
 
@@ -92,7 +96,6 @@ def test_reject_inherited_runtime(setup, kind):
 
 
 @pytest.mark.parametrize("extra", ["WIFI_ONBOARDING_MODE=legacy\n",
-                                  "BLUETOOTH_AUTO_SWITCH=true\n",
                                   "BILLY_DEVICE=private_device\n"])
 def test_reject_unapproved_configuration(setup, extra):
     root, calls = setup
@@ -198,3 +201,39 @@ def test_changed_host_receipt_blocks_reuse(setup, monkeypatch):
     with pytest.raises(ValueError, match="Native host artifacts changed"):
         run(root)
     assert calls.count("registration") == 1
+
+
+def test_native_patch_env_roundtrip_before_preparation(setup):
+    from billy_runtime.configuration import patch_env
+    root, calls = setup
+    patch_env(root / ".env", {"WIFI_ONBOARDING_MODE": "unified",
+                             "BLUETOOTH_AUTO_SWITCH": "false",
+                             "BILLY_DEVICE": "fish"})
+    assert "WIFI_ONBOARDING_MODE='unified'" in (root / ".env").read_text()
+    assert run(root)["phase"] == "prepared"
+    assert calls.count("packages") == 1
+
+
+@pytest.mark.parametrize("extra", ["BLUETOOTH_AUTO_SWITCH=true\n",
+                                  "WIFI_ONBOARDING_MODE=unified\n",
+                                  "GPIO_RESERVED_PINS=17\nMOTOR_HEAD_PIN=17\n"])
+def test_full_native_validation_blocks_publication(setup, extra):
+    root, calls = setup
+    with (root / ".env").open("a") as out:
+        out.write(extra)
+    with pytest.raises(ValueError):
+        run(root)
+    # Full validation runs in the newly prepared interpreter, not a
+    # duplicate parser in the package phase. Workers are still disabled.
+    assert "packages" in calls
+    assert not os.path.lexists(root / "venv")
+    assert json.loads((root / prep.RECEIPT).read_text())["phase"] == "interrupted"
+
+
+def test_lock_contends_with_native_execute(setup, monkeypatch):
+    from billy_runtime import updates
+    root, _ = setup
+    monkeypatch.setattr(updates, "job", lambda *_: pytest.fail("native updater acquired held lock"))
+    with prep.operation_lock(root):
+        assert (updates.directory(root) / "operation.lock").is_file()
+        updates.execute(root, "synthetic")
