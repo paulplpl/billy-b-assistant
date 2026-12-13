@@ -113,10 +113,10 @@ def import_data(root, snapshot, user, revision, source_revision, templates, quer
             prep.require(all(prior.get(k) == v for k, v in record.items())
                          and prior.get("phase") in ("importing", "interrupted", "imported"),
                          "Different or foreign import transaction")
-        directories, files, preserved = import_entries(root, records, query)
         record["phase"] = "importing"
         atomic_write(path, json.dumps(record))
         try:
+            directories, files, preserved = import_entries(root, records, query)
             for directory in sorted(directories, key=lambda p: len(p.parts)):
                 # Structural ancestors can already exist; never follow links.
                 prep.require(directory.resolve() == directory, "Destination changed")
