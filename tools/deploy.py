@@ -19,7 +19,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host, deploy_import, deploy_install
+from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host, deploy_import, deploy_install, deploy_reconcile
 
 FORK = "https://github.com/paulplpl/billy-b-assistant.git"
 ORIGINS = {FORK, FORK.removesuffix(".git")}
@@ -215,7 +215,7 @@ def collect(root, user, revision, *, phase="plan"):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "seed-config", "prepare", "import-data", "activate", "verify", "install"))
+    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "seed-config", "prepare", "import-data", "activate", "verify", "install", "inspect-install", "reconcile-install"))
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--user", required=True)
     parser.add_argument("--revision", required=True, help="Reviewed source/backup commit SHA")
@@ -230,7 +230,47 @@ def main(argv=None):
                         help="Confirm wiring, pinmux, audio, physical clearance and supervised idle device (activate only)")
     parser.add_argument("--fresh-install", action="store_true",
                         help="Explicit new installation without application backup import (install only)")
+    parser.add_argument("--recovery-action", choices=("resume-preparation", "finalize", "stop"),
+                        help="Explicit interrupted-install reconciliation action")
     args = parser.parse_args(argv)
+    if args.command in ("inspect-install", "reconcile-install"):
+        inspecting = args.command == "inspect-install"
+        if (args.destination or args.fresh_install or args.confirm_hardware_reviewed
+                or inspecting != (args.recovery_action is None)
+                or (inspecting and (args.confirm_quiescent or args.confirm_host_reviewed))
+                or (not inspecting and not (args.confirm_quiescent and args.confirm_host_reviewed))
+                or bool(args.backup) != bool(args.backup_revision)
+                or (args.backup and args.recovery_action != "resume-preparation")):
+            parser.error("Inspect is read-only; reconciliation requires an action, host review and quiescence. Backup options only for preparation resume.")
+        try:
+            root = safe_identity(args.root, args.user, args.revision)
+            if args.backup_revision:
+                safe_identity(root, args.user, args.backup_revision)
+            if (Path(__file__).resolve().parents[1] != root or os.getuid() == 0
+                    or pwd.getpwnam(args.user).pw_uid != os.getuid()):
+                raise ValueError("Wrong checkout or service account")
+            if (query(["git", "rev-parse", "HEAD"], cwd=root) != args.revision
+                    or query(["git", "rev-parse", "--show-toplevel"], cwd=root) != str(root)
+                    or query(["git", "remote", "get-url", "origin"], cwd=root) not in ORIGINS
+                    or query(["git", "status", "--porcelain", "--untracked-files=normal"], cwd=root) != ""):
+                raise ValueError("Wrong or modified checkout")
+            if inspecting:
+                result = deploy_reconcile.inspect(root, args.user, args.revision, query)
+            else:
+                if args.recovery_action == "stop" and query(["sudo", "-n", "true"]) is None:
+                    raise ValueError("Reviewed sudo policy required")
+                result = deploy_reconcile.reconcile(
+                    root, args.user, args.revision, render_units(root, args.user, args.revision),
+                    query, args.recovery_action, snapshot=args.backup,
+                    source_revision=args.backup_revision)
+            print(json.dumps(result, indent=2))
+            return 0
+        except (ValueError, KeyError, OSError, RuntimeError, TypeError, ImportError,
+                subprocess.SubprocessError, KeyboardInterrupt):
+            print("Inspection or reconciliation blocked. Check actual service state and private evidence locally; no safe shutdown is assumed.", file=sys.stderr)
+            return 1
+    if args.recovery_action:
+        parser.error("--recovery-action is only valid for reconcile-install")
     if args.command == "install":
         if (args.destination or not args.confirm_host_reviewed or not args.confirm_quiescent
                 or not ((args.fresh_install and not args.backup and not args.backup_revision)

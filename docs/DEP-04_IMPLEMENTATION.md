@@ -494,3 +494,79 @@ failure boundaries, changed snapshot, repeat execution, active coordinator
 and import guard, child interpreter and sanitized errors. Child commands
 are mocked in orchestration tests; full end-to-end installation is not
 yet qualified. CI pending at commit.
+
+## DEP-04.5c — interrupted installation inspection and reconciliation
+
+DEP-04.5b PR #4 passed regression 49064754367 (four jobs) and traceability
+49064754392 at 39bff4f. Merged as 3210d7d4dd7f3ed9f89548d5749a0ce84ba4d659
+with the identical tree. Work continues on feature/dep-04-5c-reconcile.
+This increment addresses UTR-D10 without modifying native runtime code.
+
+New commands (illustrative only; not authorized for the current Alice):
+```sh
+python3 -B tools/deploy.py inspect-install --root ROOT --user USER --revision SHA
+python3 -B tools/deploy.py reconcile-install --root ROOT --user USER --revision SHA \
+  --recovery-action resume-preparation --confirm-quiescent --confirm-host-reviewed
+```
+Backup-mode preparation resume also requires --backup BACKUP_DIR and
+--backup-revision OLD_SHA. Other recovery actions are finalize and stop.
+Both commands require the exact clean reviewed checkout and service
+account. Reconciliation additionally requires explicit host approval and
+quiescence; no hardware approval accepted. Run on the corresponding
+initial installation only, not a managed update or existing legacy root.
+
+Inspect reads private receipts, reports recognized phase/step, observable
+systemd state of expected and legacy units, lock observations and presence
+of managed software state. It does not create missing locks, read or print
+configuration values, start/stop services or change receipts. Lock probing
+is momentary, not a consistent snapshot or proof no writer can appear.
+Unknown service state is reported as unknown. Receipt identity mismatch or
+unreadable evidence is a blocker, not treated as absent.
+
+Reconcile uses the existing installation coordinator lock and checks
+native operation.lock. It refuses foreign receipts and existing native
+selection/job metadata. Three explicit actions:
+- resume-preparation: only before activation/recovery evidence. If no
+  preparation receipt, require no state/venv/private and absent reviewed
+  host artifacts. If preparation completed, verify disabled services and
+  reuse prepare's full receipt checks. Revalidate the exact backup and
+  rerun import idempotently where requested. Return to ready with separate
+  hardware approval required. Partial native host/package preparation,
+  damaged files or changed configuration/defaults remain manual gates.
+- finalize: only with completed activation evidence and matching import
+  receipt (backup mode). Under native operation lock use existing verify
+  in prepared interpreter; record complete only if runtime health passes.
+  No start, enable or recovery approval. Backup files need not be present
+  for this action: previously completed import receipt is the evidence.
+- stop: only for an owned interrupted activation, with matching prepared
+  unit hashes, verified installed files and effective service identities,
+  native operation lock, no managed selection/jobs and Wi-Fi disabled.
+  Allow mixed active/enabled worker states for this ownership check only.
+  Reuse existing stop_and_disable (core first), require both inactive and
+  disabled, verify exact service contract and record terminal stopped.
+  No native recovery/activation receipt edits, no restart permitted.
+  This action may be blocked by drifted or unobservable units; operator
+  must use independently reviewed local manual stop/recovery in that case.
+
+Reconciliation persists reconciling and interrupted states, retaining
+existing phase receipts. A failed shutdown is never recorded as stopped.
+SIGKILL/power loss can still interrupt recovery; repeat inspection and
+explicit action are required. A stopped receipt does not prove physical
+motor safety; no automatic restart from stopped or failed activation,
+APT rollback, destructive reset, host artifact adoption, or deletion of
+old installations. Full automated recovery from partial native package
+effects is deliberately excluded. Orchestration/native locks coordinate
+supported commands; arbitrary manual external writers and hostile
+same-user activity are not covered. Finalize holds native operation lock
+while running the read-only baseline verifier; resume delegates locks to
+existing child phases rather than recursively acquiring them.
+
+Tests use actual private receipts and locks with mocked host effects:
+inspection no writes, resume at clean/completed preparation boundaries,
+partial preparation rejection, changed backup, completed import retry,
+finalize only completed activation, stop ordering, shutdown failure,
+foreign unit identity, native lock contention, managed selection rejection.
+Full cross-phase native dispatch and physical qualification still pending.
+DEP-04.5d general runtime verification and DEP-04.6 native update/rollback
+remain next; DEP-04.7 final contract/implementation acceptance. No device,
+main, release or upstream native source changes. CI pending.

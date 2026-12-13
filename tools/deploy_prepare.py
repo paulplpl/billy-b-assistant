@@ -88,11 +88,16 @@ def service_contract(root, templates, query, *, unit_dir=Path("/etc/systemd/syst
         path = unit_dir / name
         deploy_host.verify_unit_file(path, templates[name])
         worker = name != WIFI_UNIT
+        # None permits mixed worker states only for interrupted activation
+        # reconciliation; exact identity and disabled Wi-Fi remain mandatory.
+        active = ("active" if workers_active else "inactive") if worker else "inactive"
+        enabled = ("enabled" if workers_enabled else "disabled") if worker else "disabled"
         for key, value in (("LoadState", "loaded"), ("FragmentPath", str(path)),
-                           ("ActiveState", "active" if worker and workers_active else "inactive"),
-                           ("UnitFileState", "enabled" if worker and workers_enabled else "disabled"),
+                           ("ActiveState", ("active", "inactive", "failed", "activating", "deactivating") if worker and workers_active is None else active),
+                           ("UnitFileState", ("enabled", "disabled") if worker and workers_enabled is None else enabled),
                            ("WorkingDirectory", str(root / "setup") if name == WIFI_UNIT else str(root))):
-            require(query(["systemctl", "show", name, "-p", key, "--value"]) == value,
+            observed = query(["systemctl", "show", name, "-p", key, "--value"])
+            require(observed in value if isinstance(value, tuple) else observed == value,
                     "Unexpected effective service state")
         user = next(line.split("=", 1)[1] for line in templates[name].splitlines()
                     if line.startswith("User="))
