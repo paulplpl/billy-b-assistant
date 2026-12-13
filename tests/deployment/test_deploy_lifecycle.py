@@ -1,5 +1,6 @@
 """Cross-phase deployment contract on a disposable root; no host mutation."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import time
@@ -14,9 +15,7 @@ from tools import deploy_managed as managed, deploy_prepare as prep, deploy_veri
 from test_deploy_prepare import setup, REV
 from test_updates import candidate
 
-USER, OLD, TARGET = "operator", "b" * 40, "a" * 40
-# Use a different approved managed SHA than the bootstrap fixture.
-TARGET = "c" * 40
+USER, OLD, TARGET = "operator", "b" * 40, "c" * 40
 REAL_CONTRACT = prep.service_contract
 SOURCE = Path(__file__).resolve().parents[2]
 
@@ -116,7 +115,7 @@ def test_complete_deployment_lifecycle(setup, monkeypatch, fresh):
         digest = hashlib.sha256(env.read_bytes()).hexdigest()
         recovery.Recovery(root).state(mode="healthy", good=digest, needs_setup=False)
         for role in ("core", "web"):
-            updates.atomic_write(reports / (role + ".json"), __import__("json").dumps({
+            updates.atomic_write(reports / (role + ".json"), json.dumps({
                 "since": since, "seen": clock[0], "revision": digest,
                 "software": updates.generation(root), "effective": "synthetic",
                 "healthy": True, "identity": role}))
@@ -190,6 +189,7 @@ def test_complete_deployment_lifecycle(setup, monkeypatch, fresh):
         record = candidate(root, "c" * 32 if not updates.state(root) else "d" * 32)
         record.update(commit=TARGET, version="v9.0.0")
         source, python = updates.resolve(record, root)
+        updates.atomic_write(source.parent / "release.json", json.dumps(record))
         python.chmod(0o700)
         updates.share_data(source, root)
         return record
