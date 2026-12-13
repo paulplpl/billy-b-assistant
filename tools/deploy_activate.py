@@ -132,7 +132,6 @@ def stop_and_disable(query, run):
 
 
 def activate(root, user, revision, templates, query, *, run=deploy_host.run_privileged):
-    from billy_runtime import updates
     root = Path(root)
     path = root / RECEIPT
     prep.require(not os.path.lexists(path), "Prior activation requires reconciliation")
@@ -141,6 +140,7 @@ def activate(root, user, revision, templates, query, *, run=deploy_host.run_priv
     with prep.operation_lock(root):
         prep.require(not os.path.lexists(path), "Prior activation requires reconciliation")
         digest = validate_prepared(root, user, revision, templates)
+        from billy_runtime import updates
         prep.service_contract(root, templates, query)
         prep.require(not os.path.lexists(root / "state/recovery"),
                      "Existing recovery state requires native review")
@@ -187,10 +187,10 @@ def activate(root, user, revision, templates, query, *, run=deploy_host.run_priv
 
 def verify(root, user, revision, templates, query):
     """Read-only initial baseline verification; no service or recovery changes."""
-    from billy_runtime import updates
     root = Path(root)
     record = read_record(root / RECEIPT)
     digest = validate_prepared(root, user, revision, templates)
+    from billy_runtime import updates
     prep.require(record.get("phase") == "activated" and record.get("root") == str(root)
                  and record.get("revision") == revision and record.get("user") == user
                  and record.get("config_sha256") == digest
