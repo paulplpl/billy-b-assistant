@@ -146,7 +146,7 @@ def install(root, user, revision, query, *, snapshot=None, source_revision=None,
                          and result.get("runtime_healthy") is True, "Activation failed")
             stage = "verify"
             save("activating", stage)
-            result = step("verify", prepared=True)
+            result = step("verify", ("--initial-baseline",), prepared=True)
             prep.require(result.get("runtime_healthy") is True, "Final verification failed")
             save("complete", "verify")
         except BaseException:

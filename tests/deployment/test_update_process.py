@@ -1,5 +1,6 @@
 """Real process handoff on one listen socket, without GPIO, apt or systemd."""
 
+import http.client
 import os
 import shlex
 import shutil
@@ -58,10 +59,36 @@ def wait_for(url, text, timeout=15, *, exact=False):
                 body = response.read().decode()
             if (body == text) if exact else (text in body):
                 return body
-        except (OSError, urllib.error.URLError):
+        except (OSError, urllib.error.URLError, http.client.IncompleteRead):
+            # A worker can exit after headers but before completing the body.
+            # Retry within the existing deadline; never accept a partial body.
             pass
         time.sleep(0.1)
     raise AssertionError('No response containing ' + text)
+
+
+def test_wait_for_retries_incomplete_response(monkeypatch):
+    responses = iter([
+        http.client.IncompleteRead(b'expected', 1),
+        b'expected',
+    ])
+    calls = []
+
+    @contextmanager
+    def open_response(url, timeout):
+        calls.append(url)
+        result = next(responses)
+        response = Mock()
+        if isinstance(result, Exception):
+            response.read.side_effect = result
+        else:
+            response.read.return_value = result
+        yield response
+
+    monkeypatch.setattr(urllib.request, 'urlopen', open_response)
+    monkeypatch.setattr(time, 'sleep', lambda _: None)
+    assert wait_for('http://localhost/settings', 'expected', exact=True) == 'expected'
+    assert len(calls) == 2
 
 
 def test_real_handoff_broken_candidate_and_rollback_keep_rescue_and_socket(tmp_path):

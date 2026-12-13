@@ -570,3 +570,68 @@ Full cross-phase native dispatch and physical qualification still pending.
 DEP-04.5d general runtime verification and DEP-04.6 native update/rollback
 remain next; DEP-04.7 final contract/implementation acceptance. No device,
 main, release or upstream native source changes. CI pending.
+
+## DEP-04.5d — current runtime verification
+
+DEP-04.5c PR #5 passed push regression 49065431428 and traceability
+49065431421, PR regression 49065441776, traceability 49065442017 and Pi
+dependency installation 49065441788 at 8e0e1cb. Merged as
+829599acb7b8f7da60800390e64fb905a21600b6 with the identical tree.
+Work continues on feature/dep-04-5d-runtime-verify. Addresses UTR-D05.
+
+The default verify command now checks current runtime rather than requiring
+the original configuration digest and absence of native software jobs.
+Historical prepare/activate receipts remain unchanged, matched to source,
+account, root, original config digest and unit definitions. Validate the
+original stable bootstrap link, interpreter and locked manifest separately.
+Normal settings edits and native release selection do not change those
+historical records.
+
+Read native selection/job metadata, rejecting malformed existing files,
+trial selections, busy/unknown job state and busy/missing native operation
+lock. Use updates.resolve/selection/generation to check the intended current
+release and prevent damaged-release fallback from being misreported as
+healthy current software. Verify the current schema with the selected
+release's interpreter and source, via the existing isolated interpreter
+probe. Native configuration.validate_bootstrap plus shared deployment pilot
+policy retains the stock fish, unified onboarding, explicit GPIO overrides,
+non-mock mode and disabled Bluetooth auto takeover constraints. This does not
+physically requalify changed GPIO or audio settings. Native package readiness
+uses the selected source. Exact effective systemd unit ownership, disabled
+Wi-Fi, active/running core/web and current fresh matching healthy reports
+remain mandatory; previous systemd restarts no longer by themselves fail
+general verification. Native recovery must be healthy for the current
+configuration revision. Current host artifact digest differences are
+reported separately, not automatically repaired or silently accepted as
+unchanged. Missing/unsafe artifacts remain blockers.
+
+Recheck native selection/job/lock, current config and worker PIDs and health
+before reporting success; this is a read-only observation, not an atomic
+snapshot against arbitrary concurrent writers. Output is sanitized:
+selected commit, baseline/managed mode, terminal native job state, config
+and host artifact change flags, runtime health and physical_acceptance false.
+A failed or rolled-back prior job does not prove the currently selected
+runtime is unhealthy, nor does current health mean that job succeeded.
+Selected commit is native recorded identity, not a fresh authenticated
+archive verification. Native resolve validates the release lock marker and
+interpreter; DEP-04.6 handles approved version/commit authorization and
+managed update/rollback outcomes.
+
+The explicit verify --initial-baseline option preserves the original
+strict verification for initial installation completion and reconciliation
+finalize. Completed-install reruns use general verification; backup-mode
+reruns still require the original verified backup to be accessible.
+No change to initial activation checks, no service mutations, no writes to
+native recovery, selection or job metadata. General verify requires the
+original reviewed bootstrap checkout, supported platform and prior
+successful installation receipts, not a way to adopt a foreign install.
+No device or physical qualification.
+
+Tests exercise actual native resolve/selection/generation and healthy
+predicate with synthetic release directories and reports; privileged service
+checks, interpreter execution and native package effects are mocked.
+Coverage includes changed configuration, prior restarts, managed release,
+rollback, malformed/invalid/trial selection, active jobs, stale reports,
+recovery, host drift, contention and changed state during verification.
+DEP-04.6 native update/rollback CLI and DEP-04.7 full contract acceptance
+remain outstanding. CI pending. No native runtime/application code modified.

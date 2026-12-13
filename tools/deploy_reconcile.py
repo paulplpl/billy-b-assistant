@@ -194,7 +194,7 @@ def reconcile(root, user, revision, templates, query, action, *, snapshot=None,
                 imported_matches(root, user, revision, record)
                 save("reconciling", "verify")
                 try:
-                    result = step("verify", prepared=True)
+                    result = step("verify", ("--initial-baseline",), prepared=True)
                     prep.require(result.get("runtime_healthy") is True, "Runtime not verified")
                     save("complete", "verify")
                 except BaseException:

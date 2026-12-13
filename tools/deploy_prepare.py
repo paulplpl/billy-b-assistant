@@ -68,6 +68,12 @@ def validate_pilot_configuration(root, *, require_gpio=False):
     """Use the native parser/schema once, then check only pilot-specific policy."""
     from billy_runtime.configuration import validate
     values = validate((root / ".env").read_bytes().decode("utf-8"), complete=True)
+    validate_pilot_values(root, values, require_gpio=require_gpio)
+    return values
+
+
+def validate_pilot_values(root, values, *, require_gpio=False):
+    """Shared deployment policy, independent of the native parser version."""
     package_policy(root)
     require(values.get("WIFI_ONBOARDING_MODE", "").lower() == "unified"
             and (values.get("BILLY_DEVICE") or "fish") == "fish"
@@ -78,7 +84,6 @@ def validate_pilot_configuration(root, *, require_gpio=False):
                 "All four physical GPIO assignments must be explicit")
         require(values.get("MOCKFISH", "false").lower() == "false",
                 "Pilot activation requires real-device configuration")
-    return values
 
 
 def service_contract(root, templates, query, *, unit_dir=Path("/etc/systemd/system"),

@@ -67,14 +67,14 @@ def unit_state(query, name, prop):
     return query(["systemctl", "show", name, "-p", prop, "--value"])
 
 
-def worker_status(query, *, enabled):
+def worker_status(query, *, enabled, require_zero_restarts=True):
     for name in WORKERS:
         pid = unit_state(query, name, "MainPID")
         if not (pid and pid.isdigit() and int(pid) > 0
                 and unit_state(query, name, "ActiveState") == "active"
                 and unit_state(query, name, "SubState") == "running"
                 and unit_state(query, name, "UnitFileState") == ("enabled" if enabled else "disabled")
-                and unit_state(query, name, "NRestarts") == "0"):
+                and (not require_zero_restarts or unit_state(query, name, "NRestarts") == "0")):
             return False
     return True
 
@@ -82,9 +82,14 @@ def worker_status(query, *, enabled):
 def health_evidence(root, digest, started):
     """Reuse native probation checks, and reject stale reports/recovery mode."""
     from billy_runtime import updates
-    from billy_runtime.recovery import Recovery
     baseline_only(root)
-    if not updates.healthy(root, updates.generation(root)):
+    return current_health(root, digest, updates.generation(root), started)
+
+
+def current_health(root, digest, generation, started):
+    from billy_runtime import updates
+    from billy_runtime.recovery import Recovery
+    if not updates.healthy(root, generation):
         return False
     store = Recovery(root)
     state = store.read_state()
