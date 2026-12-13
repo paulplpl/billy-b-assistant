@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """DEP-04: read-only planning and private application-data snapshots.
 
-No live configuration import, service change or cleanup is authorized
-by these commands. Run as the intended unprivileged service user.
+Initial installation commands require explicit preparation/activation approval.
+Run as the intended unprivileged service user. No live restore or cleanup.
 """
 import argparse
 import hashlib
@@ -19,13 +19,12 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate
+from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host
 
 FORK = "https://github.com/paulplpl/billy-b-assistant.git"
 ORIGINS = {FORK, FORK.removesuffix(".git")}
-UNITS = ("billy.service", "billy-webconfig.service", "billy-wifi-check.service")
-LEGACY_UNITS = ("billy-wifi-setup.service", "billy-bluetooth.service",
-                "billy-wifi-rollback.service", "billy-wifi-rollback.timer")
+UNITS = deploy_host.UNITS
+LEGACY_UNITS = deploy_host.LEGACY
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 SAFE_PATH = re.compile(r"/[A-Za-z0-9_./-]+\Z")
 SAFE_USER = re.compile(r"[a-zA-Z_][a-zA-Z0-9_-]*\Z")
@@ -50,7 +49,7 @@ def render_units(root, user, revision):
     for unit in UNITS:
         template = (root / "setup/system" / unit).read_text()
         rendered = template.replace("/home/pi/billy-b-assistant", str(root))
-        if unit != "billy-wifi-check.service":
+        if unit != deploy_host.WIFI_UNIT:
             if rendered.count("\nUser=pi\n") != 1:
                 raise ValueError("Unexpected service template; review before deployment")
             rendered = rendered.replace("\nUser=pi\n", "\nUser=" + user + "\n")
@@ -61,21 +60,20 @@ def render_units(root, user, revision):
     return result
 
 
-def host_manifest(home):
+def host_manifest(home, user=None):
     """Expected paths and audit candidates, not deletion authority."""
     home = Path(home)
     wp = home / ".config/wireplumber"
     entries = [(Path("/etc/systemd/system") / unit, "managed-unit") for unit in UNITS]
     entries += [(Path("/etc/systemd/system") / unit, "legacy-or-test-review")
                 for unit in LEGACY_UNITS]
+    categories = {"native-bluetooth": "native-bluetooth",
+                  "shared-os-file": "shared-native-config-review",
+                  "obsolete": "legacy-or-test-review",
+                  "shared-os-state": "shared-native-state-review"}
+    entries += [(path, categories[kind]) for path, kind in
+                deploy_host.bluetooth_artifacts(home, user or home.name).items()]
     entries += [
-        (Path("/etc/systemd/system/billy.service.d/10-billy-realtime.conf"), "native-bluetooth"),
-        (Path("/etc/dbus-1/system.d/billy-bluetooth.conf"), "native-bluetooth"),
-        (wp / "wireplumber.conf.d/51-billy-bluetooth.conf", "native-bluetooth"),
-        (wp / "bluetooth.lua.d/51-billy-bluetooth.lua", "native-bluetooth"),
-        (wp / "main.lua.d/51-billy-alsa.lua", "native-bluetooth"),
-        (Path("/etc/bluetooth/main.conf"), "shared-native-config-review"),
-        (Path("/etc/sudoers.d/billy-bluetooth"), "legacy-or-test-review"),
         (Path("/usr/local/sbin/billy-wifi-recover.sh"), "legacy-or-test-review"),
         (Path("/etc/asound.conf"), "legacy-or-device-review"),
         (home / ".asoundrc", "legacy-or-device-review"),
@@ -88,8 +86,7 @@ def host_manifest(home):
                  "/usr/local/bin", "/usr/local/sbin", "/etc/cron.d", "/etc/apt/sources.list.d",
                  "/etc/apt/preferences.d", "/var/lib/alsa", "/var/lib/systemd/linger"):
         entries.append((Path(name), "inventory-review"))
-    entries += [(Path("/var/lib/systemd/linger") / home.name, "shared-native-state-review"),
-                (Path("/etc/NetworkManager/dnsmasq-shared.d/billy-captive-portal.conf"), "native-onboarding-review"),
+    entries += [(Path("/etc/NetworkManager/dnsmasq-shared.d/billy-captive-portal.conf"), "native-onboarding-review"),
                 (Path("/etc/dnsmasq.d/billy-captive-portal.conf"), "legacy-or-test-review"),
                 (home / ".config/systemd/user", "inventory-review"),
                 (home / ".config/pipewire", "inventory-review"),
@@ -123,7 +120,9 @@ def query(args, *, cwd=None):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-def collect(root, user, revision):
+def collect(root, user, revision, *, phase="plan"):
+    if phase not in ("plan", "prepare", "activate", "verify"):
+        raise ValueError("Unknown preflight phase")
     root = safe_identity(root, user, revision)
     account = pwd.getpwnam(user)
     checks = []
@@ -143,9 +142,14 @@ def collect(root, user, revision):
     check("source", head == revision and top == str(root), "Exact reviewed checkout required")
     check("origin", origin in ORIGINS, "Authoritative fork HTTPS origin required")
     check("checkout", dirty == "", "Unexplained tracked/untracked changes block preparation")
-    check("bootstrap", metadata(root / "venv")["state"] == "absent",
-          "Existing venv requires separate ownership/receipt verification; never overwrite")
-    check("configuration", metadata(root / ".env")["state"] in ("absent", "file"),
+    if phase == "plan":
+        check("bootstrap", metadata(root / "venv")["state"] == "absent",
+              "Existing venv requires separate ownership/receipt verification; never overwrite")
+    elif phase in ("activate", "verify"):
+        check("bootstrap", metadata(root / "venv")["state"] == "symlink",
+              "Prepared bootstrap must be present; receipt verified by operation")
+    # Prepare verifies absence or a completed receipt under its native lock.
+    check("configuration", metadata(root / ".env")["state"] in (("absent", "file") if phase == "plan" else ("file",)),
           "Configuration links and special files require review; values not inspected")
     try:
         free = shutil.disk_usage(root).free
@@ -168,12 +172,18 @@ def collect(root, user, revision):
         bluetooth=False, legacy={name: canary_preflight.installed(name)
                                  for name in canary_preflight.LEGACY_PACKAGES},
         loopback=loopback)
-    checks.extend(preflight["checks"])
+    # Storage for a new environment is an install gate, not runtime health.
+    building = phase == "plan" or (phase == "prepare" and not os.path.lexists(root / deploy_prepare.RECEIPT))
+    for item in preflight["checks"]:
+        if item["check"] == "free_space" and not building:
+            item = {**item, "status": "WARN" if item["status"] == "BLOCK" else item["status"],
+                    "detail": item["detail"] + "; environment creation not requested"}
+        checks.append(item)
     inventory = []
-    for path, disposition in host_manifest(account.pw_dir):
+    for path, disposition in host_manifest(account.pw_dir, user):
         inventory.append({"path": str(path), "classification": disposition,
                           **metadata(path)})
-    for unit in UNITS + LEGACY_UNITS:
+    for unit in (UNITS + LEGACY_UNITS if phase == "plan" else LEGACY_UNITS):
         load = query(["systemctl", "show", unit, "-p", "LoadState", "--value"])
         check("unit:" + unit, load == "not-found",
               "Existing or unobservable unit requires DEP-05 ownership review")
@@ -182,8 +192,9 @@ def collect(root, user, revision):
     except (OSError, ValueError):
         rendered = {}
     check("templates", len(rendered) == len(UNITS), "Native unit templates render correctly")
+    passed = not any(c["status"] == "BLOCK" for c in checks)
     return {
-        "schema": 1, "phase": "DEP-04.1", "root": str(root), "user": user,
+        "schema": 1, "phase": phase, "root": str(root), "user": user,
         "reviewed_revision": revision, "checks": checks, "host_inventory": inventory,
         "planned_units": {name: {"sha256": hashlib.sha256(content.encode()).hexdigest(),
                                  "enable_during_prepare": False}
@@ -197,8 +208,8 @@ def collect(root, user, revision):
             "Disk space including backup, package and environment overhead",
             "Native package transaction, locked bootstrap and explicit activation",
         ],
-        "preliminary_checks_pass": not any(c["status"] == "BLOCK" for c in checks),
-        "ready_for_preparation": False,
+        "preliminary_checks_pass": passed,
+        "ready_for_preparation": None if passed else False,
     }
 
 
@@ -226,9 +237,8 @@ def main(argv=None):
             root = safe_identity(args.root, args.user, args.revision)
             if Path(__file__).resolve().parents[1] != root or os.getuid() == 0 or pwd.getpwnam(args.user).pw_uid != os.getuid():
                 raise ValueError("Wrong checkout or service account")
-            report = collect(root, args.user, args.revision)
-            exceptions = {"unit:" + name for name in deploy_prepare.UNIT_NAMES} | {"bootstrap"}
-            if any(c["status"] == "BLOCK" and c["check"] not in exceptions for c in report["checks"]):
+            report = collect(root, args.user, args.revision, phase=args.command)
+            if not report["preliminary_checks_pass"]:
                 raise ValueError("Preflight blocked")
             if activating and query(["sudo", "-n", "true"]) is None:
                 raise ValueError("Reviewed sudo policy required")
@@ -250,11 +260,8 @@ def main(argv=None):
                 raise ValueError("Run prepare from the exact reviewed target checkout")
             if os.getuid() == 0 or pwd.getpwnam(args.user).pw_uid != os.getuid():
                 raise ValueError("Wrong service account")
-            report = collect(root, args.user, args.revision)
-            # All registered pilot units and a receipt-owned venv are checked
-            # more strictly by prepare; all other plan blockers remain fatal.
-            exceptions = {"unit:" + name for name in deploy_prepare.UNIT_NAMES} | {"bootstrap"}
-            if any(c["status"] == "BLOCK" and c["check"] not in exceptions for c in report["checks"]):
+            report = collect(root, args.user, args.revision, phase="prepare")
+            if not report["preliminary_checks_pass"]:
                 raise ValueError("Preflight blocked")
             if query(["sudo", "-n", "true"]) is None:
                 raise ValueError("Native package transaction needs reviewed sudo policy")
