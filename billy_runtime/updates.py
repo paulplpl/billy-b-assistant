@@ -263,7 +263,8 @@ def dispatch(root, identity, source=None):
     subprocess.run(command, check=True, capture_output=True, timeout=15)
 
 
-def queue(action, version=None, root=INSTALL_ROOT):
+def queue(action, version=None, root=INSTALL_ROOT, *, expected_commit=None,
+          expected_selection=None, expected_job=None, expected_config_sha256=None):
     root = Path(root).resolve()
     if action not in {'update', 'reinstall', 'rollback', 'packages', 'optional'}:
         raise ValueError('Unknown software action')
@@ -282,11 +283,29 @@ def queue(action, version=None, root=INSTALL_ROOT):
         raise RuntimeError(
             'Install the system-component compatibility release in the original installation first.'
         )
+    # Optional operator-approved constraints; native UI callers remain compatible.
+    if expected_commit is not None and (
+        action not in {'update', 'rollback'}
+        or not re.fullmatch('[a-f0-9]{40}', expected_commit)
+    ):
+        raise ValueError('Invalid approved release commit')
+    if expected_config_sha256 is not None and not re.fullmatch(
+        '[a-f0-9]{64}', expected_config_sha256
+    ):
+        raise ValueError('Invalid approved configuration digest')
     repository = installation_repository(root) if action == 'update' else None
     path = directory(root) / 'job.json'
     with transaction(path):
         if job(root).get('state') in BUSY:
             raise RuntimeError('A software operation is already running')
+        if expected_selection is not None and state(root) != expected_selection:
+            raise RuntimeError('Software selection changed after review')
+        if expected_job is not None and job(root) != expected_job:
+            raise RuntimeError('Software job changed after review')
+        if expected_config_sha256 is not None and (
+            hashlib.sha256((root / '.env').read_bytes()).hexdigest() != expected_config_sha256
+        ):
+            raise RuntimeError('Configuration changed after review')
         identity = uuid.uuid4().hex
         atomic_write(
             path,
@@ -295,6 +314,10 @@ def queue(action, version=None, root=INSTALL_ROOT):
                 'action': action,
                 'version': version,
                 'repository': repository,
+                **({'expected_commit': expected_commit} if expected_commit is not None else {}),
+                **({'expected_selection': expected_selection} if expected_selection is not None else {}),
+                **({'expected_config_sha256': expected_config_sha256}
+                   if expected_config_sha256 is not None else {}),
                 'state': 'queued',
                 'message': 'Preparing software operation…',
                 'updated': time.time(),
@@ -320,7 +343,8 @@ def queue(action, version=None, root=INSTALL_ROOT):
             raise RuntimeError(
                 'Could not start the updater; check service permissions'
             ) from None
-    return status(root)
+        # Capture our own job identity before another queue request can replace it.
+        return status(root)
 
 
 def resume(root=INSTALL_ROOT):
@@ -438,6 +462,8 @@ def prepare_candidate(root, work):
         expected = advertised_commit(command(
             ['git', 'ls-remote', 'origin', ref, ref + '^{}'], root, capture=True
         ), ref)
+        if work.get('expected_commit') is not None and expected != work['expected_commit']:
+            raise ValueError('Remote tag differs from the approved commit; current software retained')
         # Fetch the exact remote ref, never trust an old or foreign local tag.
         command(['git', 'fetch', '--no-tags', 'origin', ref], root)
         commit = command(
@@ -601,6 +627,13 @@ def execute(root, identity):
             return
         try:
             selected = state(root)
+            if 'expected_selection' in work and selected != work['expected_selection']:
+                raise ValueError('Software selection changed after review')
+            if 'expected_config_sha256' in work and (
+                hashlib.sha256((root / '.env').read_bytes()).hexdigest()
+                != work['expected_config_sha256']
+            ):
+                raise ValueError('Configuration changed after review')
             keep = {
                 (selected.get(key) or {}).get('id') for key in ('current', 'previous')
             }
@@ -651,6 +684,20 @@ def execute(root, identity):
                 else prepare_candidate(root, work)
             )
             resolve(candidate, root)
+            if work.get('expected_commit') is not None:
+                actual = (
+                    command(['git', 'rev-parse', 'HEAD'], root, capture=True).strip()
+                    if candidate['id'] == 'baseline' else candidate.get('commit')
+                )
+                if actual != work['expected_commit']:
+                    raise ValueError('Candidate differs from approved commit')
+            if 'expected_selection' in work and state(root) != work['expected_selection']:
+                raise ValueError('Software selection changed during preparation')
+            if 'expected_config_sha256' in work and (
+                hashlib.sha256((root / '.env').read_bytes()).hexdigest()
+                != work['expected_config_sha256']
+            ):
+                raise ValueError('Configuration changed during preparation')
             save_job(
                 root,
                 state='activating',
