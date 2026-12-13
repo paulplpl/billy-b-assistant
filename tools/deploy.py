@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""DEP-04 first increment: read-only deployment plan and host inventory.
+
+No installation, configuration import, service change or cleanup is authorized
+by this command. Run as the intended unprivileged service user.
+"""
+import argparse
+import hashlib
+import json
+import os
+import platform
+import pwd
+import re
+import shutil
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import canary_preflight
+
+FORK = "https://github.com/paulplpl/billy-b-assistant.git"
+ORIGINS = {FORK, FORK.removesuffix(".git")}
+UNITS = ("billy.service", "billy-webconfig.service", "billy-wifi-check.service")
+LEGACY_UNITS = ("billy-wifi-setup.service", "billy-bluetooth.service",
+                "billy-wifi-rollback.service", "billy-wifi-rollback.timer")
+SHA = re.compile(r"[0-9a-f]{40}\Z")
+SAFE_PATH = re.compile(r"/[A-Za-z0-9_./-]+\Z")
+SAFE_USER = re.compile(r"[a-zA-Z_][a-zA-Z0-9_-]*\Z")
+
+
+def safe_identity(root, user, revision):
+    root = Path(root)
+    if (not SAFE_PATH.fullmatch(str(root)) or root != root.resolve()
+            or root == Path("/") or len(root.parts) < 3):
+        raise ValueError("Use a canonical absolute installation path")
+    if not SAFE_USER.fullmatch(user) or user == "root":
+        raise ValueError("Use a non-root service account")
+    if not SHA.fullmatch(revision):
+        raise ValueError("Supply the full reviewed 40-character commit SHA")
+    return root
+
+
+def render_units(root, user, revision):
+    """Render only approved native templates; never install or enable them."""
+    root = safe_identity(root, user, revision)
+    result = {}
+    for unit in UNITS:
+        template = (root / "setup/system" / unit).read_text()
+        rendered = template.replace("/home/pi/billy-b-assistant", str(root))
+        if unit != "billy-wifi-check.service":
+            if rendered.count("\nUser=pi\n") != 1:
+                raise ValueError("Unexpected service template; review before deployment")
+            rendered = rendered.replace("\nUser=pi\n", "\nUser=" + user + "\n")
+            launcher = "main.py" if unit == "billy.service" else "webconfig/server.py"
+            if "ExecStart=" + str(root / "venv/bin/python") + " " + str(root / launcher) not in rendered.splitlines():
+                raise ValueError("Unexpected native launcher")
+        result[unit] = rendered
+    return result
+
+
+def host_manifest(home):
+    """Expected paths and audit candidates, not deletion authority."""
+    home = Path(home)
+    wp = home / ".config/wireplumber"
+    entries = [(Path("/etc/systemd/system") / unit, "managed-unit") for unit in UNITS]
+    entries += [(Path("/etc/systemd/system") / unit, "legacy-or-test-review")
+                for unit in LEGACY_UNITS]
+    entries += [
+        (Path("/etc/systemd/system/billy.service.d/10-billy-realtime.conf"), "native-bluetooth"),
+        (Path("/etc/dbus-1/system.d/billy-bluetooth.conf"), "native-bluetooth"),
+        (wp / "wireplumber.conf.d/51-billy-bluetooth.conf", "native-bluetooth"),
+        (wp / "bluetooth.lua.d/51-billy-bluetooth.lua", "native-bluetooth"),
+        (wp / "main.lua.d/51-billy-alsa.lua", "native-bluetooth"),
+        (Path("/etc/bluetooth/main.conf"), "shared-native-config-review"),
+        (Path("/etc/sudoers.d/billy-bluetooth"), "legacy-or-test-review"),
+        (Path("/usr/local/sbin/billy-wifi-recover.sh"), "legacy-or-test-review"),
+        (Path("/etc/asound.conf"), "legacy-or-device-review"),
+        (home / ".asoundrc", "legacy-or-device-review"),
+        (Path("/boot/firmware/config.txt"), "preserve-device-review"),
+    ]
+    for name in ("/etc/systemd/system", "/etc/sudoers.d", "/etc/dbus-1/system.d",
+                 "/etc/bluetooth", "/etc/pipewire", "/etc/wireplumber",
+                 "/etc/systemd/journald.conf.d", "/etc/NetworkManager", "/etc/netplan",
+                 "/etc/udev/rules.d", "/etc/modules-load.d", "/etc/modprobe.d",
+                 "/usr/local/bin", "/usr/local/sbin", "/etc/cron.d", "/etc/apt/sources.list.d",
+                 "/etc/apt/preferences.d", "/var/lib/alsa", "/var/lib/systemd/linger"):
+        entries.append((Path(name), "inventory-review"))
+    entries += [(home / ".config/systemd/user", "inventory-review"),
+                (home / ".config/pipewire", "inventory-review"),
+                (wp, "inventory-review")]
+    return entries
+
+
+def metadata(path):
+    """Metadata only: do not follow links, read files or display credentials."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return {"state": "absent"}
+    except OSError:
+        return {"state": "unreadable"}
+    kind = ("symlink" if stat.S_ISLNK(info.st_mode) else
+            "directory" if stat.S_ISDIR(info.st_mode) else
+            "file" if stat.S_ISREG(info.st_mode) else "other")
+    return {"state": kind, "uid": info.st_uid, "gid": info.st_gid,
+            "mode": format(stat.S_IMODE(info.st_mode), "04o")}
+
+
+def query(args, *, cwd=None):
+    """Allow only caller-selected read queries; never display stderr."""
+    try:
+        result = subprocess.run(args, cwd=cwd, text=True, capture_output=True,
+                                timeout=15, check=False,
+                                env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def collect(root, user, revision):
+    root = safe_identity(root, user, revision)
+    account = pwd.getpwnam(user)
+    checks = []
+
+    def check(name, ok, detail):
+        checks.append({"check": name, "status": "PASS" if ok else "BLOCK",
+                       "detail": detail})
+
+    check("identity", account.pw_uid != 0 and account.pw_uid == os.getuid(),
+          "Run as the designated non-root service user")
+    check("root", root.is_dir() and root.stat().st_uid == account.pw_uid,
+          "Checkout must already exist at its final path and belong to service user")
+    head = query(["git", "rev-parse", "HEAD"], cwd=root)
+    origin = query(["git", "remote", "get-url", "origin"], cwd=root)
+    dirty = query(["git", "status", "--porcelain", "--untracked-files=normal"], cwd=root)
+    top = query(["git", "rev-parse", "--show-toplevel"], cwd=root)
+    check("source", head == revision and top == str(root), "Exact reviewed checkout required")
+    check("origin", origin in ORIGINS, "Authoritative fork HTTPS origin required")
+    check("checkout", dirty == "", "Unexplained tracked/untracked changes block preparation")
+    check("bootstrap", metadata(root / "venv")["state"] == "absent",
+          "Existing venv requires separate ownership/receipt verification; never overwrite")
+    check("configuration", metadata(root / ".env")["state"] in ("absent", "file"),
+          "Configuration links and special files require review; values not inspected")
+    try:
+        free = shutil.disk_usage(root).free
+    except OSError:
+        free = 0
+    try:
+        loopback = any(line.split()[0] == "snd_aloop"
+                       for line in Path("/proc/modules").read_text().splitlines() if line.strip())
+    except OSError:
+        loopback = None
+    # Missing BT packages are preparation work, not evidence of a bad OS.
+    preflight = canary_preflight.assess(
+        system=platform.system(), machine=platform.machine(),
+        codename=canary_preflight.os_codename(), python=sys.version_info[:3],
+        free_bytes=free, uid=os.getuid(),
+        commands={name: shutil.which(name) is not None
+                  for name in (canary_preflight.REQUIRED_COMMANDS
+                               + canary_preflight.BT_COMMANDS
+                               + canary_preflight.OPTIONAL_COMMANDS)},
+        bluetooth=False, legacy={name: canary_preflight.installed(name)
+                                 for name in canary_preflight.LEGACY_PACKAGES},
+        loopback=loopback)
+    checks.extend(preflight["checks"])
+    inventory = []
+    for path, disposition in host_manifest(account.pw_dir):
+        inventory.append({"path": str(path), "classification": disposition,
+                          **metadata(path)})
+    for unit in UNITS + LEGACY_UNITS:
+        load = query(["systemctl", "show", unit, "-p", "LoadState", "--value"])
+        check("unit:" + unit, load == "not-found",
+              "Existing or unobservable unit requires DEP-05 ownership review")
+    try:
+        rendered = render_units(root, user, revision) if root.is_dir() else {}
+    except (OSError, ValueError):
+        rendered = {}
+    check("templates", len(rendered) == len(UNITS), "Native unit templates render correctly")
+    return {
+        "schema": 1, "phase": "DEP-04.1", "root": str(root), "user": user,
+        "reviewed_revision": revision, "checks": checks, "host_inventory": inventory,
+        "planned_units": {name: {"sha256": hashlib.sha256(content.encode()).hexdigest(),
+                                 "enable_during_prepare": False}
+                          for name, content in rendered.items()},
+        "bluetooth_commands": {name: shutil.which(name) is not None
+                               for name in canary_preflight.BT_COMMANDS},
+        "remaining_gates": [
+            "Independent backup and host ownership reconciliation",
+            "Package ownership, effective service/drop-in and privilege review",
+            "Configuration validation, audio/GPIO/port and network checks",
+            "Disk space including backup, package and environment overhead",
+            "Native package transaction, locked bootstrap and explicit activation",
+        ],
+        "preliminary_checks_pass": not any(c["status"] == "BLOCK" for c in checks),
+        "ready_for_preparation": False,
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("plan",))
+    parser.add_argument("--root", required=True, type=Path)
+    parser.add_argument("--user", required=True)
+    parser.add_argument("--revision", required=True)
+    args = parser.parse_args(argv)
+    try:
+        result = collect(args.root, args.user, args.revision)
+    except (ValueError, KeyError, OSError):
+        print("Plan rejected: invalid identity or unavailable checkout/account", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2))
+    return 0 if result["preliminary_checks_pass"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
