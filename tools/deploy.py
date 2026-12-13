@@ -19,7 +19,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host
+from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host, deploy_import
 
 FORK = "https://github.com/paulplpl/billy-b-assistant.git"
 ORIGINS = {FORK, FORK.removesuffix(".git")}
@@ -215,11 +215,12 @@ def collect(root, user, revision, *, phase="plan"):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "prepare", "activate", "verify"))
+    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "seed-config", "prepare", "import-data", "activate", "verify"))
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--user", required=True)
     parser.add_argument("--revision", required=True, help="Reviewed source/backup commit SHA")
     parser.add_argument("--backup", type=Path, help="New snapshot or existing verified snapshot")
+    parser.add_argument("--backup-revision", help="Original backup source SHA (seed-config/import-data only)")
     parser.add_argument("--destination", type=Path, help="New private restoration staging directory")
     parser.add_argument("--confirm-quiescent", action="store_true",
                         help="Confirm all application writers have stopped (backup or prepare)")
@@ -228,6 +229,34 @@ def main(argv=None):
     parser.add_argument("--confirm-hardware-reviewed", action="store_true",
                         help="Confirm wiring, pinmux, audio, physical clearance and supervised idle device (activate only)")
     args = parser.parse_args(argv)
+    if args.command in ("seed-config", "import-data"):
+        if (not args.backup or not args.backup_revision or not args.confirm_quiescent
+                or args.destination or args.confirm_host_reviewed or args.confirm_hardware_reviewed):
+            parser.error("Import requires --backup, --backup-revision and --confirm-quiescent only")
+        try:
+            root = safe_identity(args.root, args.user, args.revision)
+            safe_identity(root, args.user, args.backup_revision)
+            if Path(__file__).resolve().parents[1] != root or os.getuid() == 0 or pwd.getpwnam(args.user).pw_uid != os.getuid():
+                raise ValueError("Wrong checkout or service account")
+            seeding = args.command == "seed-config"
+            report = collect(root, args.user, args.revision, phase="plan" if seeding else "activate")
+            if not report["preliminary_checks_pass"]:
+                raise ValueError("Import preflight blocked")
+            if seeding:
+                result = deploy_import.seed_config(root, args.backup, args.user,
+                                                   args.backup_revision, query)
+            else:
+                result = deploy_import.import_data(root, args.backup, args.user, args.revision,
+                                                   args.backup_revision,
+                                                   render_units(root, args.user, args.revision), query)
+            print(json.dumps(result, indent=2))
+            return 0
+        except (ValueError, KeyError, OSError, RuntimeError, TypeError, ImportError,
+                subprocess.SubprocessError, KeyboardInterrupt):
+            print("Import blocked or interrupted; review private snapshot and destination locally. No activation authorized.", file=sys.stderr)
+            return 1
+    if args.backup_revision:
+        parser.error("--backup-revision is only valid for seed-config/import-data")
     if args.command in ("activate", "verify"):
         activating = args.command == "activate"
         if (args.backup or args.destination or args.confirm_host_reviewed
