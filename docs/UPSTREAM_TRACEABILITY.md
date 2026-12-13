@@ -130,3 +130,78 @@ checker/workflow/tests implemented pending actual CI; UTR-07 PR metadata
 update separate. DEP-04.5 remains deferred pending owner review of UTR
 findings. No change to Alice, main, or release tags. CI pass does not close
 physical acceptance, full secret audit, release/rollback or host audit.
+
+## UTR-04.1 — deployment minimization and contract review (December 12, 2026)
+
+Reviewed immutable candidate 92dc3515bd9b84530fc8e4dcff769284c96c274d.
+Traceability run 49058380709 and regression run 49058380583 passed.
+Read DEP-03, deploy CLI/backup/prepare/host/activate modules and native
+configuration/schema, paths, storage, updates, environments, system_packages,
+canary preflight, Bluetooth helper, service templates and gitignore.
+Five deployment modules contain 1306 lines (newline-count convention);
+do not set an arbitrary LOC reduction target. No application or deployment
+code changed in this review. Findings below are source-level, not observed
+Pi failures; reproducing them with native fixtures is required.
+
+### Reuse decisions
+
+- Keep native system_packages.ensure/check, environments.prepare, storage.atomic_write,
+  updates.healthy, supervisor and Recovery. No second APT, pip, release selector,
+  recovery database or update/rollback implementation. Native updates.queue
+  remains the DEP-04.6 boundary.
+- Keep independent verified private backup: native shared release linking and
+  recovery .env copies do not constitute an independent application/host backup.
+  Keep exclusive creation, integrity and privacy checks. Do not weaken them
+  solely for shorter code.
+- Keep non-activating native unit template registration: legacy install.sh
+  enables/starts units and changes host/network configuration. Keep exact
+  ownership, no overwrite and explicit activation. Retain legacy upstream file
+  for ancestry but retire its operator instructions after replacement is tested.
+- Keep bootstrap directory link/prefix validation. Native updates.resolve
+  validates candidate release layout, not the initial baseline bootstrap;
+  do not fake a release record to reuse it. Reuse native lock/profile format.
+- Keep deployment-specific receipt for initial installation and recovery;
+  native software job state is authoritative for managed updates only.
+
+### Findings and required disposition
+
+| ID | Severity | Finding / exact interface | Proposed action |
+|---|---|---|---|
+| UTR-D01 | High | deploy_prepare.private_config uses literal unquoted assignments. Native configuration.patch_env writes single-quoted values. Native system_packages.onboarding_mode accepts quotes. Valid native configuration can therefore be rejected by prepare, activate and verify. | Separate file identity/privacy/hash checks from policy validation. Use native configuration.validate in locked interpreter, native package mode/device helpers before package setup. Establish a minimal trusted pre-bootstrap validation path; do not add a second dotenv grammar or unconstrained pip install. Test native save/patch roundtrip including quotes and duplicate keys. |
+| UTR-D02 | High | deploy_backup.DATA stages state/last_song.json; first prepare rejects any state directory and private_config rejects any private directory, although private is in the backup allowlist. Native updates.SHARED includes all state; copying it wholesale would import stale selection, jobs, recovery and env paths. | Keep backup external; classify import separately. Import validated .env and approved data at defined phase; defer allowed state entries until fresh runtime metadata exists. Preserve unsupported private extensions in backup without importing them into stock-fish pilot. Derive shared path coverage from native SHARED plus explicit exceptions; handle tracked wakeword/default files without overwriting source. |
+| UTR-D03 | Medium | Native configuration_schema.validate_values already calls resolve_gpio; deploy_activate.native_configuration calls it again. validate_prepared also launches native validation through validate_candidate, then validates in current interpreter. | One native full validation per phase, plus explicit pilot policy (four pins, non-mock, stock fish) and operator physical approval. Keep validation before activation and check exact config digest after. No duplicate GPIO parser. |
+| UTR-D04 | High | deploy.py.collect uses first-install gates for prepare, activate and verify, including 3 GiB free-space threshold, absent units and venv. Callers exempt some BLOCK checks by name; verify still inherits install-only space requirements. ready_for_preparation is hard-coded false even when preliminary checks pass. | Separate common immutable identity checks from phase-specific plan/prepare/activate/verify gates. Use native MINIMUM_FREE_BYTES for environment creation, add backup/package headroom as applicable. Do not treat low remaining space alone as proof workers are unhealthy. Distinguish blocked, not assessed, ready and runtime-health results. |
+| UTR-D05 | High | activate/verify validate_prepared bind the current config hash and native host fingerprints permanently to prepare.json; baseline_only rejects any selection/job file; activate rejects preexisting recovery dir and receipt. Normal settings saves, managed update jobs or failure recovery cannot pass current verifier. | Preserve immutable install evidence; separate current runtime status from receipt equality. Use native selection/generation/job/health for current software and config, report drift separately. Explicit reviewed repair/resume for interrupted initial install; no blanket recovery approval, no deleting native records. |
+| UTR-D06 | Medium | deploy_prepare.operation_lock duplicates acquisition of native updates.execute's state/software/operation.lock. storage.transaction(path) instead appends .lock and is a different contract. | Keep one small adapter using updates.directory(root)/operation.lock with identical flock semantics; do not use storage.transaction on operation.lock. Prefer a shared upstream helper if accepted separately; no native runtime edit just for style. Test real contention with native execute boundary and job queue races. |
+| UTR-D07 | Medium | deploy_activate.wait_health delegates to updates.healthy but duplicates 180-second timeout and baseline identity string, reads native recovery/report files and calls health twice. Native wait_healthy lacks install-specific early abort checks. | Use native VALIDATION_TIMEOUT/generation and HEALTH_WINDOW. Keep short installer-specific predicate for freshness after current start, recovery approval, unit state and config stability. Do not replace native health with HTTP-only check. Test normal runtime, recovery UI, stale report and partial service failure. |
+| UTR-D08 | Medium | deploy.py and deploy_host duplicate unit constants, host paths and ownership categories. Bluetooth helper owns its own installation effects, while native_host_receipt records its resulting files. | One unit list and explicit host artifact manifest in deployment layer; use it for plan, registration and receipt. Keep native package/BT setup as mutator. Separate shared OS config drift from Billy-owned file drift; review actual user-service enablement, package ownership, readable modes and native helper effects on Trixie. |
+| UTR-D09 | High | Current tests mock boundaries individually, without proving prepare -> activate -> verify or backup -> import -> prepare against actual upstream interfaces. No first-install privilege/port/audio/storage qualification. Root Wi-Fi unit runs a service-user checkout script; disabled is not privilege hardening. | Add synthetic end-to-end contract tests using real native parser, storage, health and template files, mock privileged effects. Test minimal Python 3.13 bootstrap dependencies, actual service rendering and native dispatch. Complete explicit privilege/host review before physical use; do not enable root Wi-Fi unit or widen sudo policy to pass. |
+| UTR-D10 | High | Activation starts and then enables two units, with interrupted receipt on caught failure. SIGKILL/power loss during enable can leave partial startup state; current receipt blocks blind retry but does not reconcile. | DEP-04.5 must provide read-only phase inspection and explicit safe resume/stop/disable reconciliation, preserving known-good backup. No automatic destructive rollback of host/APT changes. Test interruption at each persistent boundary; physical motor safety remains separate. |
+
+Severity refers to deployment readiness/maintainability, not proof of
+a currently exploitable defect or a failure of Alice. UTR-D02 is a future
+import-order conflict, not evidence that current isolated staging loses
+data. UTR-D05 is a documented baseline-only limitation that must not be
+promoted into a general verifier.
+
+### Proposed sequence
+
+DEP-04.4a: targeted contract correction before adding install orchestration:
+D01, D03, D04, D06, D07, D08; prioritize correctness and keep narrow
+changes to tools/deploy* and tests. Review D09's privilege and real
+interface test gaps in parallel. No application behavior changes.
+DEP-04.5: implement staged config/data import (D02), phase-specific
+current-runtime verification (D05), supervised one-stop install and
+interruption reconciliation (D10), with D09 contract coverage.
+DEP-04.6: delegate update/rollback to native queue/job/state/health.
+DEP-04.7: final review, mock CI and installation contract acceptance,
+then DEP-05 host cleanup only after independent recovery backup.
+
+Do not merge a refactor or change the accepted canary baseline merely
+to reduce line count. Every changed non-governance file needs updated
+UTR registry row and new CI evidence; do not repin unrelated entries.
+No physical test, external upstream PR, new upstream release comparison,
+branch protection or runtime correction performed in UTR-04.1.
+Proposed implementation sequence awaits owner disposition; DEP-04.5
+remains paused. This review is appended to the existing governance
+document (one of the five explicitly registered UTR self-reference paths).
