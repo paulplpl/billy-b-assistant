@@ -148,3 +148,32 @@ def test_child_execution_uses_stable_python_and_sanitizes_errors(fixture, monkey
         ins.run_step(root, USER, REV, "verify", prepared=True)
     assert "PRIVATE" not in str(exc.value)
     assert "PRIVATE" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("stderr,reason", [
+    ("private log\nDeployment diagnostic: unsafe-file-permissions\n",
+     "unsafe-file-permissions"),
+    ("Deployment diagnostic: PRIVATE_SECRET\n", "child-failed"),
+])
+def test_child_failure_codes_are_allowlisted(fixture, monkeypatch, stderr, reason):
+    monkeypatch.setattr(ins.subprocess, "run", lambda *a, **k:
+                        SimpleNamespace(returncode=1, stdout="PRIVATE", stderr=stderr))
+    with pytest.raises(ins.PhaseFailure) as exc:
+        ins.run_step(fixture[0], USER, REV, "import-data", prepared=True)
+    assert ins.diagnostic(exc.value) == "import-data: " + reason
+    assert "PRIVATE" not in str(exc.value)
+
+
+def test_invalid_child_response_is_not_echoed(fixture, monkeypatch):
+    monkeypatch.setattr(ins.subprocess, "run", lambda *a, **k:
+                        SimpleNamespace(returncode=0, stdout="PRIVATE\n{}", stderr="PRIVATE"))
+    with pytest.raises(ins.PhaseFailure) as exc:
+        ins.run_step(fixture[0], USER, REV, "prepare")
+    assert ins.diagnostic(exc.value) == "prepare: invalid-child-response"
+    assert "PRIVATE" not in str(exc.value)
+
+
+def test_direct_diagnostic_does_not_expose_unknown_exception():
+    assert ins.diagnostic(ValueError("Unsafe deployment directory")) == "unsafe-directory-permissions"
+    assert ins.diagnostic(ValueError("PRIVATE_SECRET")) == "validation-failed"
+    assert ins.diagnostic(RuntimeError("PRIVATE_SECRET")) == "operation-failed"

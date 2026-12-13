@@ -2,6 +2,9 @@
 from pathlib import Path
 from types import SimpleNamespace
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 
@@ -82,6 +85,8 @@ def test_read_only_plan_blocks_conflicts(tmp_path, monkeypatch):
             return "https://synthetic-secret@example.invalid/repo"
         if args[:2] == ["git", "status"]:
             return ""
+        if args[:2] == ["git", "ls-files"]:
+            return "setup/system/billy.service\0"
         if args[:2] == ["systemctl", "show"]:
             return "loaded" if args[2] == "billy.service" else "not-found"
         raise AssertionError(args)
@@ -128,6 +133,8 @@ def test_phase_specific_preflight(tmp_path, monkeypatch, phase, space_status, bo
             return deploy.FORK
         if args[:2] == ["git", "status"]:
             return ""
+        if args[:2] == ["git", "ls-files"]:
+            return "setup/system/billy.service\0"
         if args[:2] == ["systemctl", "show"]:
             return "loaded" if args[2] in deploy.UNITS else "not-found"
         raise AssertionError(args)
@@ -149,3 +156,52 @@ def test_inventory_uses_actual_account_name():
     assert set(paths) <= set(manifest)
     assert Path("/var/lib/systemd/linger/operator") in manifest
     assert Path("/var/lib/systemd/linger/custom-directory") not in manifest
+
+
+def test_real_checkout_under_group_writable_umask(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    def git(*args, cwd=source):
+        return subprocess.run(["git", *args], cwd=cwd, check=True,
+                              capture_output=True, text=True)
+    git("init")
+    git("config", "user.name", "Synthetic test")
+    git("config", "user.email", "test@example.invalid")
+    nested = source / "wakewords/openwakeword"
+    nested.mkdir(parents=True)
+    (nested / "embedding_model.onnx").write_bytes(b"synthetic")
+    git("add", ".")
+    git("commit", "-m", "fixture")
+    root = tmp_path / "clone"
+    previous = os.umask(0o002)
+    try:
+        git("clone", "--no-local", str(source), str(root), cwd=tmp_path)
+    finally:
+        os.umask(previous)
+    leaf = root / "wakewords/openwakeword/embedding_model.onnx"
+    parent = leaf.parent
+    assert root.stat().st_mode & 0o020
+    root.chmod(0o755)
+    assert not deploy.tracked_permissions(root, os.getuid(), deploy.query)
+    (root / "wakewords").chmod(0o755)
+    parent.chmod(0o755)
+    assert not deploy.tracked_permissions(root, os.getuid(), deploy.query)
+    leaf.chmod(0o644)
+    assert deploy.tracked_permissions(root, os.getuid(), deploy.query)
+    assert git("status", "--porcelain", cwd=root).stdout == ""
+
+
+def test_preparation_progress_isolated_from_json():
+    source = Path(deploy.__file__).resolve().parents[1]
+    script = """
+import json, subprocess, sys
+from tools.deploy import preparation_progress
+with preparation_progress():
+    print("python progress", flush=True)
+    subprocess.run([sys.executable, "-c", "print('native progress')"], check=True)
+print(json.dumps({"phase": "prepared"}))
+"""
+    result = subprocess.run([sys.executable, "-B", "-c", script],
+                            cwd=source, capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == {"phase": "prepared"}
+    assert "python progress" in result.stderr and "native progress" in result.stderr

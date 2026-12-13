@@ -758,3 +758,37 @@ DEP-09 owner release decision remain open. DEP-T01/T03 host-dependent
 checks, T04/T05 actual Trixie environment/service/privilege effects,
 T06/T07 actual restart/interruption, T08 actual managed release/restore,
 and T09/T10 physical acceptance are not closed by synthetic tests.
+
+
+## DEP-06 physical pilot corrective candidate
+
+Alice's original installation was retained and the reviewed bootstrap
+e6e4cf94262d52f7042f0b1a0223efe95afd0e66 installed in the canonical
+root on 2026-12-13. Owner accepted reduced recovery scope: private
+targeted host/application backups and reversible old root, rather than
+a full SD image; this is not full-media recovery qualification.
+
+D-DEP-001 (confirmed): plan passed on a mode-0775 checkout; initial
+coordinator rejected root, and migration rejected four existing
+directories and four tracked files with group-write permission.
+Removing only the affected write bits and using native reconciliation
+returned ready/activation_required=true/physical_acceptance=false.
+Plan now checks root and tracked path ownership/modes before preparation;
+runbook specifies umask 022 before cloning. No automatic chmod.
+
+D-DEP-002 (confirmed): generic CLI errors obscured actionable validation
+failures. Fixed allowlisted diagnostic codes and phase propagation do not
+echo arbitrary child output or exception messages.
+
+D-DEP-003 (probable): native preparation recorded prepared, but parent
+recorded interrupted at prepare; native package/venv progress can pollute
+the stdout parsed as JSON. Original child output was not captured.
+Route preparation Python and inherited subprocess progress to stderr;
+keep strict JSON on stdout and explicitly classify invalid responses.
+Tests exercise a real Git clone with umask 002, subprocess stdout/stderr,
+and diagnostic allowlisting. CI and clean physical retest pending.
+
+Alice remains on its original prepared commit with existing receipts
+intact; do not change its bootstrap SHA or edit receipts to adopt this
+candidate. Reconciliation reached the activation approval gate; no
+activation, physical function, release or full recovery acceptance implied.

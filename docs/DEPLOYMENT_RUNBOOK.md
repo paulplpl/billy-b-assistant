@@ -69,6 +69,7 @@ checkout over the working root. The example assumes an absent ROOT and
 an existing writable parent owned by the service user.
 
 ```sh
+umask 022
 git clone --no-checkout https://github.com/paulplpl/billy-b-assistant.git "$ROOT"
 git -C "$ROOT" checkout --detach "$BOOTSTRAP_SHA"
 git -C "$ROOT" rev-parse HEAD
@@ -79,7 +80,13 @@ python3 -B tools/deploy.py plan --root "$ROOT" --user "$SERVICE_USER" \
   --revision "$BOOTSTRAP_SHA"
 ```
 
-Verify exact HEAD and clean source before running any preparation. A green
+Verify exact HEAD and clean source before running any preparation. The root,
+tracked files and their parent directories must be owned by the service user
+and not group/other-writable. An existing checkout made with umask 002 may
+have mode 0775 directories and 0664 files even with clean Git status. Review
+and correct only the identified unsafe paths (remove group/other write bits,
+not execute bits); do not recursively chmod private data or the environment.
+A green
 plan is only preliminary; it is not authorization for host mutation.
 Do not inherit an old venv, state/software, recovery database or private
 device extension. Do not retarget the bootstrap symlink on later updates.
@@ -128,6 +135,10 @@ python3 -B tools/deploy.py inspect-install --root "$ROOT" --user "$SERVICE_USER"
   --revision "$BOOTSTRAP_SHA"
 ```
 
+The coordinator reports fixed sanitized phase/reason codes; unknown native
+errors still require local receipt inspection. Preparation progress is sent
+to stderr and JSON results to stdout. Treat direct native progress logs as
+private; never paste raw logs containing credentials.
 Do not delete receipts or edit native state to force progress. Reconcile
 only after operator review and quiescence. Use reconcile-install with
 --recovery-action resume-preparation, finalize, or stop and both

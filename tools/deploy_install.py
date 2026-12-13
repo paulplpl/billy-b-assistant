@@ -27,6 +27,48 @@ def read_receipt(root):
     return value
 
 
+# Only exact reviewed messages may cross the private subprocess boundary.
+# Never interpolate arbitrary exception text, configuration values or child logs.
+SAFE_REASONS = {
+    "Unsafe deployment directory": "unsafe-directory-permissions",
+    "File is writable by group/other": "unsafe-file-permissions",
+    "Unexpected file owner": "unexpected-file-owner",
+    "Configuration must have mode 0600": "unsafe-config-permissions",
+    "Existing data or source asset differs": "data-conflict",
+    "New private destination is not Git-ignored; review separately": "unignored-data",
+    "Existing private destination is not Git-ignored": "unignored-data",
+    "Existing native host artifact requires review": "host-artifact-conflict",
+    "Native host artifacts changed; reconcile before reuse": "host-artifact-drift",
+    "Host artifacts differ from preparation": "host-artifact-drift",
+    "Unexpected effective service state": "service-state-mismatch",
+    "Interpreter prefix or native configuration validation failed": "environment-or-config-invalid",
+    "Native package verification failed": "package-verification-failed",
+    "Preliminary installation plan blocked": "preflight-blocked",
+    "Preflight blocked": "preflight-blocked",
+    "Interrupted installation requires explicit reconciliation": "reconciliation-required",
+}
+DIAGNOSTIC_PREFIX = "Deployment diagnostic: "
+PHASES = {"plan", "seed-config", "prepare", "import-data", "activate", "verify"}
+
+
+class PhaseFailure(ValueError):
+    def __init__(self, phase, reason):
+        self.phase = phase if phase in PHASES else "unknown"
+        self.reason = reason if reason in set(SAFE_REASONS.values()) | {
+            "child-failed", "invalid-child-response", "preflight-blocked"
+        } else "child-failed"
+        super().__init__("Installation phase failed: " + self.phase + " (" + self.reason + ")")
+
+
+def diagnostic(error):
+    """Fixed reason codes only; unknown exceptions remain private."""
+    if isinstance(error, PhaseFailure):
+        return error.phase + ": " + error.reason
+    if isinstance(error, ValueError):
+        return SAFE_REASONS.get(str(error), "validation-failed")
+    return "operation-failed"
+
+
 def run_step(root, user, revision, command, flags=(), *, prepared=False):
     """Call the existing CLI, including its phase-specific checks.
 
@@ -40,9 +82,22 @@ def run_step(root, user, revision, command, flags=(), *, prepared=False):
                             env={k: v for k, v in os.environ.items()
                                  if not k.startswith(("BILLY_", "PYTHON"))},
                             check=False)
-    prep.require(result.returncode == 0, "Installation phase failed: " + command)
-    payload = json.loads(result.stdout)
-    prep.require(isinstance(payload, dict), "Invalid phase result")
+    if result.returncode != 0:
+        reason = "child-failed"
+        for line in result.stderr.splitlines():
+            if line.startswith(DIAGNOSTIC_PREFIX):
+                value = line[len(DIAGNOSTIC_PREFIX):]
+                if value in SAFE_REASONS.values():
+                    reason = value
+        raise PhaseFailure(command, reason)
+    try:
+        payload = json.loads(result.stdout)
+    except (ValueError, TypeError):
+        raise PhaseFailure(command, "invalid-child-response") from None
+    if not isinstance(payload, dict):
+        raise PhaseFailure(command, "invalid-child-response")
+    if command == "plan" and payload.get("preliminary_checks_pass") is not True:
+        raise PhaseFailure(command, "preflight-blocked")
     return payload
 
 
