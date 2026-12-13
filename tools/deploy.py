@@ -88,7 +88,10 @@ def host_manifest(home):
                  "/usr/local/bin", "/usr/local/sbin", "/etc/cron.d", "/etc/apt/sources.list.d",
                  "/etc/apt/preferences.d", "/var/lib/alsa", "/var/lib/systemd/linger"):
         entries.append((Path(name), "inventory-review"))
-    entries += [(home / ".config/systemd/user", "inventory-review"),
+    entries += [(Path("/var/lib/systemd/linger") / home.name, "shared-native-state-review"),
+                (Path("/etc/NetworkManager/dnsmasq-shared.d/billy-captive-portal.conf"), "native-onboarding-review"),
+                (Path("/etc/dnsmasq.d/billy-captive-portal.conf"), "legacy-or-test-review"),
+                (home / ".config/systemd/user", "inventory-review"),
                 (home / ".config/pipewire", "inventory-review"),
                 (wp, "inventory-review")]
     return entries
@@ -222,7 +225,7 @@ def main(argv=None):
             if os.getuid() == 0 or pwd.getpwnam(args.user).pw_uid != os.getuid():
                 raise ValueError("Wrong service account")
             report = collect(root, args.user, args.revision)
-            # Registered core/web units and a receipt-owned venv are checked
+            # All registered pilot units and a receipt-owned venv are checked
             # more strictly by prepare; all other plan blockers remain fatal.
             exceptions = {"unit:" + name for name in deploy_prepare.UNIT_NAMES} | {"bootstrap"}
             if any(c["status"] == "BLOCK" and c["check"] not in exceptions for c in report["checks"]):
