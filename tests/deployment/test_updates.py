@@ -629,3 +629,81 @@ def test_moved_remote_tag_is_rejected(root, archived_release, monkeypatch):
     with pytest.raises(ValueError, match='tag changed'):
         updates.prepare_candidate(root, {'action': 'update', 'version': 'v2'})
     assert not (updates.directory(root) / 'releases').exists()
+
+def test_approved_queue_records_constraints_and_rejects_changed_snapshot(root, monkeypatch):
+    dispatch = Mock()
+    monkeypatch.setattr(updates, 'dispatch', dispatch)
+    digest = hashlib.sha256((root / '.env').read_bytes()).hexdigest()
+    with pytest.raises(RuntimeError, match='selection changed'):
+        updates.queue('update', 'v2', root, expected_selection={'generation': 'old'})
+    with pytest.raises(RuntimeError, match='job changed'):
+        updates.queue('update', 'v2', root, expected_job={'id': 'old'})
+    with pytest.raises(RuntimeError, match='Configuration changed'):
+        updates.queue('update', 'v2', root, expected_config_sha256='0' * 64)
+    assert not dispatch.called
+    with pytest.raises(ValueError, match='approved release commit'):
+        updates.queue('update', 'v2', root, expected_commit='abc')
+    result = updates.queue('update', 'v2', root, expected_commit='a' * 40,
+                           expected_selection={}, expected_job={},
+                           expected_config_sha256=digest)
+    work = updates.job(root)
+    assert result['job']['id'] == work['id']
+    assert work['expected_commit'] == 'a' * 40
+    assert work['expected_selection'] == {}
+    assert work['expected_config_sha256'] == digest
+    assert dispatch.call_count == 1
+
+
+def test_approved_tag_mismatch_rejected_before_fetch(root, archived_release):
+    _, calls = archived_release
+    with pytest.raises(ValueError, match='approved commit'):
+        updates.prepare_candidate(root, {'action': 'update', 'version': 'v2',
+                                        'expected_commit': 'b' * 40})
+    assert not any('fetch' in c or 'archive' in c for c in calls)
+    assert not (updates.directory(root) / 'releases').exists()
+
+
+def test_approved_tag_matches(root, archived_release):
+    record = updates.prepare_candidate(root, {'action': 'update', 'version': 'v2',
+                                             'expected_commit': 'a' * 40})
+    assert record['commit'] == 'a' * 40
+
+
+@pytest.mark.parametrize('changed', ['selection', 'config'])
+def test_approved_job_refuses_changed_review_before_preparation(root, monkeypatch, changed):
+    digest = hashlib.sha256((root / '.env').read_bytes()).hexdigest()
+    queued(root, expected_selection={}, expected_config_sha256=digest)
+    if changed == 'selection':
+        updates.activate(root, updates.baseline(root), None, trial=False)
+    else:
+        (root / '.env').write_text('FLASK_PORT=9999\\n')
+    prepare = Mock()
+    monkeypatch.setattr(updates, 'prepare_candidate', prepare)
+    updates.execute(root, 'job1')
+    assert updates.job(root)['state'] == 'failed'
+    assert not prepare.called
+
+
+def test_approved_rollback_rejects_wrong_target(root, monkeypatch):
+    record = candidate(root)
+    updates.activate(root, record, updates.baseline(root), trial=False)
+    before = updates.state(root)
+    queued(root, action='rollback', expected_commit='b' * 40, expected_selection=before)
+    monkeypatch.setattr(updates, 'command', Mock(return_value='a' * 40))
+    updates.execute(root, 'job1')
+    assert updates.job(root)['state'] == 'failed'
+    assert updates.state(root) == before
+
+
+def test_approved_job_rejects_config_change_during_preparation(root, monkeypatch):
+    record = candidate(root)
+    digest = hashlib.sha256((root / '.env').read_bytes()).hexdigest()
+    queued(root, expected_commit='a' * 40, expected_selection={},
+           expected_config_sha256=digest)
+    def prepare(*_):
+        (root / '.env').write_text('FLASK_PORT=9999\\n')
+        return record
+    monkeypatch.setattr(updates, 'prepare_candidate', prepare)
+    updates.execute(root, 'job1')
+    assert updates.job(root)['state'] == 'failed'
+    assert not updates.state(root)
