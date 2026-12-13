@@ -15,6 +15,7 @@ DATA = (".env", "persona.ini", "profiles", "personas", "knowledge",
         "sounds/wake-up/custom", "sounds/response-history",
         "state/last_song.json")
 # Native software/recovery/absolute-path metadata is intentionally excluded.
+FILE_DATA = {".env", "persona.ini", "state/last_song.json"}
 SCHEMA = 1
 BUFFER = 1024 * 1024
 
@@ -156,19 +157,21 @@ def scan(base, uid):
         before = folder.lstat()
         for child in sorted(folder.iterdir()):
             name = child.relative_to(base).as_posix()
-            if not allowed(name):
+            if not allowed(name) or any(name.startswith(p + "/") for p in FILE_DATA):
                 fail()
             if child.resolve() != child:
                 fail()
             info = child.lstat()
             owned(info, uid)
             if stat.S_ISDIR(info.st_mode):
+                if name in FILE_DATA:
+                    fail()
                 private_dir(child, uid)
                 records[name] = {"type": "directory"}
                 walk(child)
             else:
                 # Ancestors such as state/ cannot be files.
-                if any(path.startswith(name + "/") for path in DATA):
+                if any(path.startswith(name + "/") for path in DATA) or (name in DATA and name not in FILE_DATA):
                     fail()
                 records[name] = read_regular(child, uid, private=True)
         if signature(folder.lstat()) != signature(before):
@@ -272,6 +275,8 @@ def create(root, backup, user, revision, uid):
                 fail()
         if not os.path.lexists(source):
             continue
+        if (relative in FILE_DATA) != stat.S_ISREG(source.lstat().st_mode):
+            fail()
         ensure_parents(data, relative, uid)
         copy_entry(source, data / relative, uid, original, relative)
     records = scan(data, uid)
