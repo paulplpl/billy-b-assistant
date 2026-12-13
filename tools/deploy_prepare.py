@@ -98,6 +98,14 @@ def service_contract(root, templates, query, *, unit_dir=Path("/etc/systemd/syst
             regular(dropin, 0)
             require(dropin.read_text() == "[Service]\nLimitRTPRIO=95\nLimitMEMLOCK=infinity\n",
                     "Unexpected realtime override")
+        command = next(line.split("=", 1)[1] for line in templates[name].splitlines()
+                       if line.startswith("ExecStart="))
+        executable = command.split(" ", 1)[0]
+        effective = query(["systemctl", "show", name, "-p", "ExecStart", "--value"])
+        require(effective is not None and "{ path=" + executable + " ; argv[]=" + command + " ;" in effective
+                and effective.count("{ path=") == 1, "Unexpected effective launcher")
+        require(query(["systemctl", "show", name, "-p", "NeedDaemonReload", "--value"]) == "no",
+                "Unit definitions need daemon reload")
     for name in deploy_host.LEGACY:
         load = query(["systemctl", "show", name, "-p", "LoadState", "--value"])
         active = query(["systemctl", "show", name, "-p", "ActiveState", "--value"])
