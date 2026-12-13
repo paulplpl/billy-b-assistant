@@ -101,3 +101,51 @@ def test_read_only_plan_blocks_conflicts(tmp_path, monkeypatch):
     assert "not-for-output" not in json.dumps(report)
     assert all(c[0] in ("git", "systemctl") for c in commands)
     assert all(not x["enable_during_prepare"] for x in report["planned_units"].values())
+
+
+@pytest.mark.parametrize("phase,space_status,bootstrap_status", [
+    ("plan", "BLOCK", "BLOCK"),
+    ("prepare", "BLOCK", None),
+    ("activate", "WARN", "PASS"),
+    ("verify", "WARN", "PASS"),
+])
+def test_phase_specific_preflight(tmp_path, monkeypatch, phase, space_status, bootstrap_status):
+    templates(tmp_path)
+    (tmp_path / ".env").write_text("FLASK_PORT=8080\n")
+    (tmp_path / "venv").symlink_to(tmp_path / "environment")
+    monkeypatch.setattr(deploy.pwd, "getpwnam", lambda _: SimpleNamespace(
+        pw_uid=1000, pw_dir=str(tmp_path)))
+    monkeypatch.setattr(deploy.os, "getuid", lambda: 1000)
+    monkeypatch.setattr(deploy.shutil, "disk_usage", lambda _: SimpleNamespace(free=1))
+    monkeypatch.setattr(deploy.canary_preflight, "installed", lambda _: False)
+    monkeypatch.setattr(deploy.canary_preflight, "os_codename", lambda: "trixie")
+    commands = []
+    def query(args, **kw):
+        commands.append(args)
+        if args[:2] == ["git", "rev-parse"]:
+            return str(tmp_path) if args[-1] == "--show-toplevel" else REV
+        if args[:2] == ["git", "remote"]:
+            return deploy.FORK
+        if args[:2] == ["git", "status"]:
+            return ""
+        if args[:2] == ["systemctl", "show"]:
+            return "loaded" if args[2] in deploy.UNITS else "not-found"
+        raise AssertionError(args)
+    monkeypatch.setattr(deploy, "query", query)
+    report = deploy.collect(tmp_path, "operator", REV, phase=phase)
+    checks = {row["check"]: row["status"] for row in report["checks"]}
+    assert checks["free_space"] == space_status
+    assert checks.get("bootstrap") == bootstrap_status
+    assert ("unit:billy.service" in checks) == (phase == "plan")
+    assert "unit:billy-wifi-rollback.timer" in checks
+    assert report["phase"] == phase
+
+
+def test_inventory_uses_actual_account_name():
+    from tools import deploy_host
+    home = Path("/home/custom-directory")
+    manifest = dict(deploy.host_manifest(home, "operator"))
+    paths = deploy_host.bluetooth_artifacts(home, "operator")
+    assert set(paths) <= set(manifest)
+    assert Path("/var/lib/systemd/linger/operator") in manifest
+    assert Path("/var/lib/systemd/linger/custom-directory") not in manifest

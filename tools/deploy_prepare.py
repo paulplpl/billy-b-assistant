@@ -19,13 +19,10 @@ from billy_runtime.storage import atomic_write
 from tools import deploy_host
 
 UNIT_NAMES = deploy_host.UNITS
-WIFI_UNIT = "billy-wifi-check.service"
+WIFI_UNIT = deploy_host.WIFI_UNIT
+GPIO_KEYS = ("MOTOR_HEAD_PIN", "MOTOR_MOUTH_PIN", "MOTOR_TAIL_PIN", "BUTTON_PIN")
+require = deploy_host.require
 RECEIPT = "state/deployment/prepare.json"
-
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
 
 
 def owned_directory(path):
@@ -51,28 +48,37 @@ def regular(path, uid=None):
 
 
 def private_config(root):
+    """Check identity/privacy and hash actual bytes, without parsing settings."""
     path = root / ".env"
     info = regular(path, os.getuid())
     require(stat.S_IMODE(info.st_mode) == 0o600, "Configuration must have mode 0600")
-    # Native package setup reads these keys without importing dotenv.
-    # Require exact explicit pilot values before any host modification.
-    raw = path.read_bytes()
-    text = raw.decode("utf-8")
-    for key, expected in (("WIFI_ONBOARDING_MODE", "unified"),
-                          ("BLUETOOTH_AUTO_SWITCH", "false"),
-                          ("BILLY_DEVICE", "fish")):
-        import re
-        matches = [line for line in text.splitlines()
-                   if re.match(r"^\s*(?:export\s+)?" + key + r"\s*=", line)]
-        # BILLY_DEVICE may be omitted for the stock fish; extension devices
-        # are outside this preparation scope.
-        if key == "BILLY_DEVICE" and not matches:
-            continue
-        require(matches == [key + "=" + expected],
-                "Pilot configuration requires explicit approved settings")
-    require(not (root / "private").exists(),
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def package_policy(root):
+    """Native stdlib-only package readers are available before the locked venv."""
+    require(not os.path.lexists(root / "private"),
             "Private device extensions require separate review")
-    return hashlib.sha256(raw).hexdigest()
+    require(system_packages.onboarding_mode(root) == "unified"
+            and system_packages.configured_device(root) == "fish",
+            "Pilot requires unified onboarding and the stock fish")
+
+
+def validate_pilot_configuration(root, *, require_gpio=False):
+    """Use the native parser/schema once, then check only pilot-specific policy."""
+    from billy_runtime.configuration import validate
+    values = validate((root / ".env").read_bytes().decode("utf-8"), complete=True)
+    package_policy(root)
+    require(values.get("WIFI_ONBOARDING_MODE", "").lower() == "unified"
+            and (values.get("BILLY_DEVICE") or "fish") == "fish"
+            and values.get("BLUETOOTH_AUTO_SWITCH", "").lower() == "false",
+            "Pilot configuration must explicitly select unified Wi-Fi and disable Bluetooth takeover")
+    if require_gpio:
+        require(all(values.get(key) for key in GPIO_KEYS),
+                "All four physical GPIO assignments must be explicit")
+        require(values.get("MOCKFISH", "false").lower() == "false",
+                "Pilot activation requires real-device configuration")
+    return values
 
 
 def service_contract(root, templates, query, *, unit_dir=Path("/etc/systemd/system"),
@@ -136,7 +142,7 @@ def operation_lock(root):
         os.close(fd)
 
 
-def validate_candidate(root, candidate, revision):
+def validate_candidate(root, candidate, revision, *, validate_config=True):
     directory = root / "state/environments"
     require(candidate == candidate.resolve() and candidate.parent == directory,
             "Environment must be built at its final path")
@@ -153,13 +159,14 @@ def validate_candidate(root, candidate, revision):
             "Environment completion or lock mismatch")
     python = candidate / "bin/python"
     require(python.is_file() and os.access(python, os.X_OK), "Interpreter missing")
-    probe = (
-        "import sys; from pathlib import Path; "
-        "sys.path.insert(0, sys.argv[1]); "
-        "from billy_runtime.configuration import validate; "
-        "validate((Path(sys.argv[1])/'.env').read_text(), complete=True); "
-        "assert sys.version_info[:2] == (3,13); print(Path(sys.prefix).resolve())"
-    )
+    probe = "import sys; from pathlib import Path; "
+    if validate_config:
+        probe += (
+            "sys.path.insert(0, sys.argv[1]); "
+            "from tools.deploy_prepare import validate_pilot_configuration; "
+            "validate_pilot_configuration(Path(sys.argv[1])); "
+        )
+    probe += "assert sys.version_info[:2] == (3,13); print(Path(sys.prefix).resolve())"
     check_interpreter(root, python, probe, candidate)
     return digest
 
@@ -203,6 +210,7 @@ def prepare(root, user, revision, templates, query, *, unit_dir=Path("/etc/syste
     root = Path(root)
     owned_directory(root)
     config_digest = private_config(root)
+    package_policy(root)
     hashes = deploy_host.unit_hashes(templates)
     receipt = root / RECEIPT
     state = root / "state"
@@ -233,6 +241,7 @@ def prepare(root, user, revision, templates, query, *, unit_dir=Path("/etc/syste
     with operation_lock(root):
         # Recheck under the shared native operation lock before mutation.
         require(private_config(root) == config_digest, "Configuration changed")
+        package_policy(root)
         if previous is not None:
             service_contract(root, templates, query, unit_dir=unit_dir)
             require(deploy_host.native_host_receipt(user) == previous.get("native_host"),

@@ -14,6 +14,8 @@ import subprocess
 import tempfile
 
 UNITS = ("billy.service", "billy-webconfig.service", "billy-wifi-check.service")
+WIFI_UNIT = "billy-wifi-check.service"
+WORKERS = ("billy-webconfig.service", "billy.service")
 LEGACY = ("billy-wifi-setup.service", "billy-bluetooth.service",
           "billy-wifi-rollback.service", "billy-wifi-rollback.timer")
 
@@ -126,6 +128,12 @@ def bluetooth_paths(user):
     require(Path(os.environ.get("HOME", "")) == home
             and os.environ.get("XDG_CONFIG_HOME", str(home / ".config")) == str(home / ".config"),
             "Nonstandard user configuration location requires review")
+    return bluetooth_artifacts(home, user)
+
+
+def bluetooth_artifacts(home, user):
+    """Single inventory of native helper effects; no host mutation."""
+    home = Path(home)
     wp = home / ".config/wireplumber"
     return {
         Path("/etc/systemd/system/billy.service.d/10-billy-realtime.conf"): "native-bluetooth",
