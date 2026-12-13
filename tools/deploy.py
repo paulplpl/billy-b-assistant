@@ -19,7 +19,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import canary_preflight, deploy_backup
+from tools import canary_preflight, deploy_backup, deploy_prepare
 
 FORK = "https://github.com/paulplpl/billy-b-assistant.git"
 ORIGINS = {FORK, FORK.removesuffix(".git")}
@@ -201,15 +201,43 @@ def collect(root, user, revision):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore"))
+    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "prepare"))
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--user", required=True)
     parser.add_argument("--revision", required=True, help="Reviewed source/backup commit SHA")
     parser.add_argument("--backup", type=Path, help="New snapshot or existing verified snapshot")
     parser.add_argument("--destination", type=Path, help="New private restoration staging directory")
     parser.add_argument("--confirm-quiescent", action="store_true",
-                        help="Confirm all application writers have stopped (backup only)")
+                        help="Confirm all application writers have stopped (backup or prepare)")
+    parser.add_argument("--confirm-host-reviewed", action="store_true",
+                        help="Confirm independent recovery backup, host audit and native package/BT changes (prepare only)")
     args = parser.parse_args(argv)
+    if args.command == "prepare":
+        if args.backup or args.destination or not args.confirm_quiescent or not args.confirm_host_reviewed:
+            parser.error("Prepare requires --confirm-quiescent and --confirm-host-reviewed; no snapshot options")
+        try:
+            root = safe_identity(args.root, args.user, args.revision)
+            if Path(__file__).resolve().parents[1] != root:
+                raise ValueError("Run prepare from the exact reviewed target checkout")
+            if os.getuid() == 0 or pwd.getpwnam(args.user).pw_uid != os.getuid():
+                raise ValueError("Wrong service account")
+            report = collect(root, args.user, args.revision)
+            # Registered core/web units and a receipt-owned venv are checked
+            # more strictly by prepare; all other plan blockers remain fatal.
+            exceptions = {"unit:" + name for name in deploy_prepare.UNIT_NAMES} | {"bootstrap"}
+            if any(c["status"] == "BLOCK" and c["check"] not in exceptions for c in report["checks"]):
+                raise ValueError("Preflight blocked")
+            if query(["sudo", "-n", "true"]) is None:
+                raise ValueError("Native package transaction needs reviewed sudo policy")
+            result = deploy_prepare.prepare(root, args.user, args.revision,
+                                            render_units(root, args.user, args.revision), query)
+            print(json.dumps(result, indent=2))
+            return 0
+        except (ValueError, KeyError, OSError, RuntimeError):
+            print("Preparation blocked or interrupted. No activation authorized; review private receipt and host state locally.", file=sys.stderr)
+            return 1
+    if args.confirm_host_reviewed:
+        parser.error("--confirm-host-reviewed is only valid for prepare")
     if args.command == "plan":
         if args.backup or args.destination or args.confirm_quiescent:
             parser.error("Snapshot options are not valid for plan")
