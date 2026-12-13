@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""DEP-04 first increment: read-only deployment plan and host inventory.
+"""DEP-04: read-only planning and private application-data snapshots.
 
-No installation, configuration import, service change or cleanup is authorized
-by this command. Run as the intended unprivileged service user.
+No live configuration import, service change or cleanup is authorized
+by these commands. Run as the intended unprivileged service user.
 """
 import argparse
 import hashlib
@@ -19,7 +19,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import canary_preflight
+from tools import canary_preflight, deploy_backup
 
 FORK = "https://github.com/paulplpl/billy-b-assistant.git"
 ORIGINS = {FORK, FORK.removesuffix(".git")}
@@ -201,18 +201,63 @@ def collect(root, user, revision):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan",))
+    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore"))
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--user", required=True)
-    parser.add_argument("--revision", required=True)
+    parser.add_argument("--revision", required=True, help="Reviewed source/backup commit SHA")
+    parser.add_argument("--backup", type=Path, help="New snapshot or existing verified snapshot")
+    parser.add_argument("--destination", type=Path, help="New private restoration staging directory")
+    parser.add_argument("--confirm-quiescent", action="store_true",
+                        help="Confirm all application writers have stopped (backup only)")
     args = parser.parse_args(argv)
+    if args.command == "plan":
+        if args.backup or args.destination or args.confirm_quiescent:
+            parser.error("Snapshot options are not valid for plan")
+        try:
+            result = collect(args.root, args.user, args.revision)
+        except (ValueError, KeyError, OSError):
+            print("Plan rejected: invalid identity or unavailable checkout/account", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2))
+        return 0 if result["preliminary_checks_pass"] else 1
+    if not args.backup or (args.command == "restore") != bool(args.destination):
+        parser.error("Snapshot commands require --backup; restore additionally requires --destination")
+    if args.confirm_quiescent != (args.command == "backup"):
+        parser.error("Backup requires --confirm-quiescent; other commands must omit it")
     try:
-        result = collect(args.root, args.user, args.revision)
-    except (ValueError, KeyError, OSError):
-        print("Plan rejected: invalid identity or unavailable checkout/account", file=sys.stderr)
-        return 2
-    print(json.dumps(result, indent=2))
-    return 0 if result["preliminary_checks_pass"] else 1
+        root = safe_identity(args.root, args.user, args.revision)
+        account = pwd.getpwnam(args.user)
+        uid = os.getuid()
+        if uid == 0 or account.pw_uid != uid:
+            raise ValueError("Wrong service account")
+        if args.command == "backup":
+            if (query(["git", "rev-parse", "HEAD"], cwd=root) != args.revision
+                    or query(["git", "rev-parse", "--show-toplevel"], cwd=root) != str(root)
+                    or query(["git", "remote", "get-url", "origin"], cwd=root) not in ORIGINS):
+                raise ValueError("Unverified source identity")
+            # Never stop services here. Foreground writers and other processes
+            # are the operator's responsibility; an unknown state blocks backup.
+            for unit in UNITS + LEGACY_UNITS:
+                load = query(["systemctl", "show", unit, "-p", "LoadState", "--value"])
+                active = query(["systemctl", "show", unit, "-p", "ActiveState", "--value"])
+                if load not in ("loaded", "not-found", "masked") or active != "inactive":
+                    raise ValueError("Service/timer is active or unobservable")
+            manifest = deploy_backup.create(root, args.backup, args.user, args.revision, uid)
+        elif args.command == "verify-backup":
+            manifest = deploy_backup.verify(root, args.backup, args.user, args.revision, uid)
+        else:
+            manifest = deploy_backup.stage(root, args.backup, args.destination,
+                                           args.user, args.revision, uid)
+        result = deploy_backup.summary(manifest)
+        result["operation"] = args.command
+        result["restoration_staged"] = args.command == "restore"
+        print(json.dumps(result, indent=2))
+        return 0
+    except (ValueError, KeyError, OSError, RuntimeError, RecursionError):
+        print("Snapshot operation failed; no live restore performed. "
+              "Review private paths, service state, source identity, space and integrity locally.",
+              file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
