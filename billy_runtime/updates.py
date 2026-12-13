@@ -685,6 +685,8 @@ def execute(root, identity):
             )
             resolve(candidate, root)
             if work.get('expected_commit') is not None:
+                if candidate['id'] == 'baseline':
+                    command(['git', 'diff', '--quiet', 'HEAD', '--'], root)
                 actual = (
                     command(['git', 'rev-parse', 'HEAD'], root, capture=True).strip()
                     if candidate['id'] == 'baseline' else candidate.get('commit')
