@@ -117,3 +117,34 @@ credentials outside Git, CI artifacts and diagnostic output. CI must use
 synthetic credentials and simulated networking; no live network reconfiguration
 or reboot from CI. Physical Wi-Fi validation on the Trixie canary is required
 before field release; no unattended network changes during software updates.
+
+### Supervised pilot gate and deployment priority (December 12, 2026)
+
+Owner prioritizes the operator-run deployment entry point now that B11.2,
+B11.3, B11.4 (idle crash) and B11.7 passed on Hardware B. Clean installation
+on the current canary is required after implementation and backup, then
+repeat execution, known-good configuration restoration (B11.5), native
+managed update/rollback (B11.6), and Hardware A qualification. Preserve
+validated device configuration, private data, network profiles, system
+units, mixer calibration and a bootable recovery path outside Git.
+A clean application installation must not rely on an inherited venv or
+Billy service units; distinguish clean application install on existing OS
+from fresh OS bootstrap, which needs separate qualification.
+
+Generate service definitions from a verified install root, service user
+and exact locked interpreter (not direct main.py execution). Preserve
+real-time limits and correct supervisor entrypoints. Verify effective
+ExecStart, enabled/active state, worker readiness, zero restart loops,
+health revision and hardware acceptance. Keep automatic Wi-Fi checking
+disabled in the initial supervised pilot until LAN/WAN separation is fixed.
+Prefer persistent native NetworkManager profiles; backup/verify profiles
+without printing credentials; do not migrate or change active networking
+implicitly. Bounded persistent journaling is desirable; known credential
+logging defect D-WIFI-001 remains open and prioritized for separate fix/PR.
+Owner accepts temporary supervised risk and open hotspot strategy, not
+security qualification. Rotate exposed test credentials and avoid entering
+primary credentials into affected flow. Limit onboarding to controlled
+operator use. Full network fault-injection and unattended release gates
+remain in force for the later release. No automatic upgrades or activation
+from CI. No competing updater. See CANARY_TEST_PLAN.md DEP-01 checkpoint.
+

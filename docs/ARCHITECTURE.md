@@ -120,3 +120,22 @@ Provide a deliberate local recovery trigger even after a bad credential
 or network change. Security, bounded transitions, persistence and recovery
 are field-release gates. Detailed acceptance in CANARY_TEST_PLAN.md.
 No new provisioning implementation or global default change approved yet.
+
+## Supervised pilot deployment refinement (December 12, 2026)
+
+Owner approved prioritizing reproducible device-side deployment automation
+over additional network/power fault injection. The pilot assumes supervised
+operation and a stable operator-controlled network/power supply. B11.3 and
+B11.4 passed on Hardware B for managed boot/stop/start and idle crash
+recovery. Hardware A follows a successful clean application installation
+and managed update/rollback on Hardware B. Native persistent NM profiles
+are preferred after observed Netplan configuration loss; retain private
+backups and require explicit approval before any network migration.
+Automatic Wi-Fi startup check stays disabled in pilot pending LAN/WAN
+separation. Owner accepts open hotspot strategy and temporary risk of the
+known Wi-Fi credential logging defect for supervised pilot only; fix and
+upstream PR remain high priority. Do not interpret this as a security pass.
+Preserve full B11.8 resilience/security requirements for unattended release.
+Do not enable unqualified optional Bluetooth/Sendspin paths in pilot.
+See CANARY_TEST_PLAN.md and CI_CD.md for DEP sequence and scoped gates.
+

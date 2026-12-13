@@ -443,7 +443,7 @@ a separate open risk. No new runtime changes, production release or
 managed deployment approval. B13.2 direct HA API integration remains
 to be tested separately from MQTT discovery/control; B11 remains pending.
 
-## B11.8 — Wi-Fi provisioning and network recovery (mandatory, NOT RUN)
+## B11.8 — Wi-Fi provisioning and network recovery (original test plan; see DEP-01 checkpoint)
 
 Owner identified Wi-Fi provisioning as a major field deployment blocker.
 B13.2 direct HA API qualification is deferred by owner; proceed with B11.
@@ -454,7 +454,7 @@ and billy-wifi-check/setup service templates. Current code supports legacy
 and unified modes (legacy fallback in config), a ten-second physical button
 hold, an AP and browser-based setup. The unified path uses NetworkManager
 shared IPv4 (10.42.0.1); legacy uses hostapd/dnsmasq (192.168.4.1).
-Neither mode has been physically qualified in this campaign.
+At the time this plan was written neither mode had been physically qualified; see DEP-01 for later unified-mode results.
 
 Proposed acceptance matrix; refine supported network types and security
 design before implementation. Perform physical tests with an operator and
@@ -492,3 +492,78 @@ Source-review concerns to resolve before field acceptance:
 
 B11.8 is a field-release gate, not evidence of existing acceptance. No runtime
 or device changes made by this planning update. B11.1–7 remain as recorded.
+
+## DEP-01 — supervised pilot V&V checkpoint (December 12, 2026)
+
+This checkpoint supersedes earlier status statements where they conflict.
+Physical runtime candidate: 4a51cd229daaaa257d7a5825dc59d33bc90721bf,
+on Hardware B, Trixie ARM64, Python 3.13 locked environment. Evidence is
+owner-reported physical acceptance and sanitized command/journal observations,
+not a new CI run or approval of an unattended release.
+
+| Case | Disposition |
+|---|---|
+| B11.1 | PASS for observed duplicate-key configuration recovery |
+| B11.2 | PASS for tested device configuration across normal reboot |
+| B11.3 | PASS: automatic boot of core and webconfig, correct service user/root and candidate environment references, no restart loop, health OK, owner 10/10 functional checks, controlled stop/start |
+| B11.4 | PASS 8/8: SIGKILL recovery of each service while idle, no uncontrolled motion observed, health/config/AI/MQTT/HA restored; active-motion crash not qualified |
+| B11.5 | Known-good configuration restoration to be verified with deployment script |
+| B11.6 | Managed software update and rollback to be verified with deployment script |
+| B11.7 | PASS for post-reboot button, audio, motor, AI, local song and MQTT/HA checks |
+| B11.8.0 | PASS preflight for tested unified mode; NM AP capability, dependencies and regulatory setup |
+| B11.8.1 | PASS forced AP and manual phone browser access; true no-profile first boot and automatic captive portal detection not qualified |
+| B11.8.2 | PASS guest association and local UI; router client isolation initially prevented peer access; external rollback restored original network |
+| B11.8.3 | PASS wrong password (owner report), unavailable SSID (31 s including recovery), valid retry (23 s); DHCP failure and invalid credentials on staged reboot path not separately qualified |
+| B11.8.4 | PASS functional 8/8: physical 10 s hold, AP/UI, save, reboot, guest association/UI, external rollback and no uncontrolled motor activity; unintended AI session noted below |
+| B11.8.5a | PASS normal provisioning reboot |
+| B11.8.5b | Initial partial PASS: guest profile survived, original Netplan profiles lost; R1 normal reboot rollback PASS, R2 abrupt power loss after successful provisioning PASS 6/6 with two native persistent NM profiles |
+| B11.8.5c | Interrupted provisioning deferred |
+| B11.8.5d/e | Native profiles preserved and no reboot loop in tested retests only |
+| B11.8.6 | Router/WAN outage deferred |
+| B11.8.7 | Security findings open, owner accepts limited supervised pilot risk; no security qualification |
+| B11.8.8 | Managed install/update/rollback qualification moved to DEP |
+| B11.8.9 | Partial: AI after guest join, clean shutdown, post-reboot functional checks passed; comprehensive network-transition regression pending |
+
+Persistent journald verified across reboots (nominal SystemMaxUse=50M,
+SystemMaxFileSize=8M, SyncIntervalSec=30s). The Pi vendor default was volatile.
+Do not publish raw logs or network identifiers/credentials. The external
+canary recovery service/timer is not a product feature: 15 minutes from
+activation, resets on reboot, preserves profiles but changes autoconnect,
+disables itself before reboot. It cannot reconstruct missing profiles.
+After R2 it was disabled, original network active and guest retained with
+autoconnect disabled. Core and webconfig now enabled; automatic Wi-Fi
+startup check remains disabled.
+
+### Wi-Fi and deployment defects / open items
+
+| ID | Finding and disposition |
+|---|---|
+| D-WIFI-001 | Plaintext PSK in sudo journal/process arguments on direct join and staged reboot paths. High priority separate fix and upstream PR; owner accepts temporary supervised-pilot risk, not a security pass. Avoid real credentials through affected flow; rotate exposed test credentials, keep logs private, test failures and legacy paths too. |
+| D-WIFI-002 | Physical long hold starts normal AI/microphone before provisioning. Observed session timed out before AP activation; mutually exclusive gesture handling and safe teardown remain open. |
+| D-WIFI-003 | Staged reboot path logs saved/joined before actual association. Separate durable save from verified network join. |
+| D-WIFI-004 | Original Wi-Fi and Ethernet Netplan YAML files became zero bytes during reboot/power-loss sequence; NM 1.52.1-1+rpt4, netplan 1.1.2-7+rpt1. Consistent with reported upstream Raspberry Pi OS Netplan persistence issue, exact writer not proven locally. Native root-owned mode-0600 NM profiles restored; normal and abrupt-power retests passed. Automated migration/repair not implemented. |
+| D-VV-001 | Recovery timer fired but missing original profile UUID caused exit 10. UUID corrected after native profile restoration; R1/R2 passed; independent backup restoration remains open. |
+| OI-WIFI-001/002 | Automatic captive portal detection and phone manual URL/no-Internet guidance remain open. |
+| OI-WIFI-003 | Open AP/HTTP and authorization/lifetime risks; owner accepts current open-hotspot strategy for controlled supervised provisioning, not general security acceptance. |
+| OI-WIFI-004 | Internet probe may trigger AP despite healthy LAN; automatic check disabled on canary, fix/qualification deferred. |
+
+Owner decision: prioritize supervised pilot on stable operator-controlled
+power/network, not unattended deployment. Defer B11.8.5c, B11.8.6 and
+remaining resilience/security qualification; D-WIFI-001 remains a high
+priority fix, not an owner-designated pilot release blocker. Do not expose
+main network credentials via known affected native provisioning. Keep
+full field-release gates for unattended operation. Bluetooth music/call,
+external handoff and Sendspin unqualified; exclude from pilot unless
+separately accepted. Direct HA API deferred; native MQTT/HA conditional
+scope remains as recorded. No full security sign-off or production release.
+
+### DEP execution sequence (owner approved)
+
+DEP-01 record this checkpoint; DEP-02 audit existing install/update
+interfaces; DEP-03 architecture; DEP-04 implementation and mocked CI;
+DEP-05 back up working canary and prepare clean installation; DEP-06 clean
+install; DEP-07 idempotence, configuration restore, managed update/rollback;
+DEP-08 Hardware A; DEP-09 supervised release decision. Keep the current
+working installation until a reviewed script and independently recoverable
+backup exist. No device changes, tag, merge or release from this checkpoint.
+
