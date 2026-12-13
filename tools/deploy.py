@@ -19,7 +19,7 @@ from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host, deploy_import
+from tools import canary_preflight, deploy_backup, deploy_prepare, deploy_activate, deploy_host, deploy_import, deploy_install
 
 FORK = "https://github.com/paulplpl/billy-b-assistant.git"
 ORIGINS = {FORK, FORK.removesuffix(".git")}
@@ -215,12 +215,12 @@ def collect(root, user, revision, *, phase="plan"):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "seed-config", "prepare", "import-data", "activate", "verify"))
+    parser.add_argument("command", choices=("plan", "backup", "verify-backup", "restore", "seed-config", "prepare", "import-data", "activate", "verify", "install"))
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--user", required=True)
     parser.add_argument("--revision", required=True, help="Reviewed source/backup commit SHA")
     parser.add_argument("--backup", type=Path, help="New snapshot or existing verified snapshot")
-    parser.add_argument("--backup-revision", help="Original backup source SHA (seed-config/import-data only)")
+    parser.add_argument("--backup-revision", help="Original backup source SHA (seed-config/import-data/install)")
     parser.add_argument("--destination", type=Path, help="New private restoration staging directory")
     parser.add_argument("--confirm-quiescent", action="store_true",
                         help="Confirm all application writers have stopped (backup or prepare)")
@@ -228,7 +228,38 @@ def main(argv=None):
                         help="Confirm independent recovery backup, host audit and native package/BT changes (prepare only)")
     parser.add_argument("--confirm-hardware-reviewed", action="store_true",
                         help="Confirm wiring, pinmux, audio, physical clearance and supervised idle device (activate only)")
+    parser.add_argument("--fresh-install", action="store_true",
+                        help="Explicit new installation without application backup import (install only)")
     args = parser.parse_args(argv)
+    if args.command == "install":
+        if (args.destination or not args.confirm_host_reviewed or not args.confirm_quiescent
+                or not ((args.fresh_install and not args.backup and not args.backup_revision)
+                        or (not args.fresh_install and args.backup and args.backup_revision))):
+            parser.error("Install requires host review, quiescence and exactly one fresh/backup mode")
+        try:
+            root = safe_identity(args.root, args.user, args.revision)
+            if args.backup_revision:
+                safe_identity(root, args.user, args.backup_revision)
+            if (Path(__file__).resolve().parents[1] != root or os.getuid() == 0
+                    or pwd.getpwnam(args.user).pw_uid != os.getuid()):
+                raise ValueError("Wrong checkout or service account")
+            # Check identity before creating even the ignored orchestration receipt/lock.
+            if (query(["git", "rev-parse", "HEAD"], cwd=root) != args.revision
+                    or query(["git", "rev-parse", "--show-toplevel"], cwd=root) != str(root)
+                    or query(["git", "remote", "get-url", "origin"], cwd=root) not in ORIGINS):
+                raise ValueError("Wrong source identity")
+            result = deploy_install.install(root, args.user, args.revision, query,
+                                            snapshot=args.backup, source_revision=args.backup_revision,
+                                            fresh=args.fresh_install,
+                                            hardware_reviewed=args.confirm_hardware_reviewed)
+            print(json.dumps(result, indent=2))
+            return 0
+        except (ValueError, KeyError, OSError, RuntimeError, TypeError, ImportError,
+                subprocess.SubprocessError, KeyboardInterrupt):
+            print("Install blocked or interrupted. Inspect private receipts and actual service state; do not retry blindly. No physical acceptance implied.", file=sys.stderr)
+            return 1
+    if args.fresh_install:
+        parser.error("--fresh-install is only valid for install")
     if args.command in ("seed-config", "import-data"):
         if (not args.backup or not args.backup_revision or not args.confirm_quiescent
                 or args.destination or args.confirm_host_reviewed or args.confirm_hardware_reviewed):
