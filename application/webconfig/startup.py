@@ -4,6 +4,9 @@ import os
 
 
 def normal_app():
+    # Keep the supervisor's immutable launch revision separate from the
+    # mutable environment used by Webconfig's in-process settings refresh.
+    startup_revision = os.environ.get('BILLY_APPLIED_REVISION')
     from core.providers import initialize_providers
 
     from webconfig.app import create_app
@@ -13,6 +16,7 @@ def normal_app():
 
     user_manager.load_default_user()
     app = create_app()
+    app.config['BILLY_STARTUP_CONFIG_REVISION'] = startup_revision
     from flask import redirect
 
     from billy_runtime.paths import INSTALL_ROOT

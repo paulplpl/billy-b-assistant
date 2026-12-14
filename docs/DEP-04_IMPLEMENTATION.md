@@ -792,3 +792,60 @@ Alice remains on its original prepared commit with existing receipts
 intact; do not change its bootstrap SHA or edit receipts to adopt this
 candidate. Reconciliation reached the activation approval gate; no
 activation, physical function, release or full recovery acceptance implied.
+
+
+## DEP-07 prerequisite: D-DEP-004 configuration activation
+
+DEP-06 observed healthy core and stale/unhealthy Webconfig after an ordinary
+settings save and core-only restart. Source audit at installed
+`e6e4cf94262d52f7042f0b1a0223efe95afd0e66` and integration
+`1efe2527bd470941889d9965b60b4580bb53e522` confirms the mechanism:
+
+- The web supervisor retains immutable configuration bytes for its worker and
+  reports the corresponding revision/effective digest. Its HTTP probe requires
+  the worker's reported revision to match those launch bytes.
+- The settings save route persists validated configuration and reloads the
+  Webconfig environment; normal settings-form activation requests
+  `/restart-billy`, formerly a core-only restart.
+- The restarted core loads the new bytes, while Webconfig's supervisor remains
+  on the old snapshot. HTTP 200 alone is not sufficient for native health or
+  known-good promotion. Restarting the web service resolved the observed
+  mismatch; exact physical retest of the correction is still required.
+
+The release-owned normal Webconfig app now retains the startup revision before
+application imports. On an explicit `/restart-billy` request in managed web
+mode, compare the exact current .env bytes with that immutable revision.
+Changed bytes use the existing two-service restart routine; unchanged bytes
+keep the core-only behavior. Unreadable configuration or missing startup
+identity returns 503 without queueing either restart. Standalone behavior and
+the existing full Restart path are retained. The ordinary settings form
+checks the request result and reports the requested scope, not completed
+activation.
+
+No automatic restart from a settings write, no new privileged command,
+no fabricated health, no change to supervisor/update/recovery predicates,
+no modification of the immutable bootstrap and no receipt edit. Native
+systemd restart dispatch and its existing duplicate-request behavior are
+unchanged. Explicit core-only systemctl operations and external edits that
+never request application activation can still leave pending configuration;
+use the full Restart action to converge both services when idle. A port
+change requires reconnecting to the configured port as before. Concurrent
+external writers are not isolated by this change. A restart request is not
+a successful health check or proof that either systemd job finished.
+
+Regression coverage: exact byte revision, reload/no reload, unchanged
+settings, missing configuration/startup identity, standalone mode, native
+two-unit dispatch and lock. After CI review, qualify on a supervised test
+installation using the native updater and existing explicit hardware and
+recovery gates: record both worker identities, save a reversible validated
+setting, request activation, check both actual workers and current revision/
+effective digest, wait through native health probation and verify known-good
+promotion; revert setting and repeat. Test no-op core-only restart, port
+change, invalid settings and failed restart/recovery separately. Do not
+expose .env contents. Do not modify Alice's bootstrap to install this fix.
+D-DEP-005 and D-B12-002 remain separate. CI and physical qualification pending.
+
+Review refinement: compare saved bytes with both the immutable launch revision
+and the worker's current applied revision. A disk-only revert after a hot
+reload, or a missing applied revision with a known launch identity, must
+also request both services. Regression coverage includes both cases.

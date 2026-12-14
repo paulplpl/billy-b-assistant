@@ -635,8 +635,15 @@ const SettingsForm = (() => {
             } else {
                 try {
                     sessionStorage.removeItem("billy:reload_on_ws_reconnect");
-                    await fetch("/restart-billy", {method: "POST"});
-                    showNotification(`Settings saved — restarting ${deviceName()} in background`, "success");
+                    const restart = await requestJson("/restart-billy", {
+                        method: "POST",
+                        accept: (data, res) => res.ok && data?.status === "ok",
+                        error: "The restart request failed",
+                    });
+                    const target = restart.restart_scope === "both"
+                        ? `${deviceName()} and the web interface`
+                        : deviceName();
+                    showNotification(`Settings saved — restart requested for ${target}`, "success");
                 } catch (error) {
                     console.error("Failed to restart Billy after save:", error);
                     showNotification(`Settings saved, but the ${deviceName()} restart failed`, "warning", 5000);

@@ -129,7 +129,15 @@
         "e2512d0f7dd0193ea0177c312b5eaaa63a253774",
         "23602ec67489fd81185db7df3df785f15c4768e9",
         "0530cec717cbc6f7b97bf2fabdcd1e248b898027",
-        "a90a99e31d9d46c4ec08f7a6d7e91ee153ed9d6e"
+        "a90a99e31d9d46c4ec08f7a6d7e91ee153ed9d6e",
+        "5a61beff710316b4754a91eeef4856a9666f45b9",
+        "0675cb85f9ab70553cdc555bc7535c27eeb7abbd",
+        "7f3c4f795c2abb0de77df8f6ec011081c207ae7f",
+        "79d67c21a7dfbdaa97fd6edccefd9fc69641a83c",
+        "958386a13818e696dcd1a006e336eca392e95242",
+        "13c3b173db7355fa26fa89b2df4af700a6fbd467",
+        "75ffe334baea2fa1dc2b4d489f01ce1121ce9fca",
+        "239701afd458fa72150295227b9baa120c75e24b"
       ],
       "evidence": [
         "docs/DEP-03_DEPLOYMENT_ARCHITECTURE.md",
@@ -142,7 +150,8 @@
         "tests/deployment/test_dep05_host_audit.py",
         "docs/DEP-05_HOST_RECONCILIATION.md",
         "tests/deployment/test_deploy_plan.py",
-        "tests/deployment/test_deploy_install.py"
+        "tests/deployment/test_deploy_install.py",
+        "tests/recovery/test_configuration_restart.py"
       ],
       "disposition": "standalone orchestration; simplify duplication before acceptance"
     },
@@ -458,7 +467,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "a90a99e31d9d46c4ec08f7a6d7e91ee153ed9d6e"
+      "review_ref": "239701afd458fa72150295227b9baa120c75e24b"
     },
     "docs/FFMPEG_OFFLOAD.md": {
       "status": "A",
@@ -849,6 +858,34 @@
         "DEP"
       ],
       "review_ref": "b0fc97e1562b0f68b72f7f28fccdaa55222d8305"
+    },
+    "application/webconfig/app/routes/misc.py": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "13c3b173db7355fa26fa89b2df4af700a6fbd467"
+    },
+    "application/webconfig/startup.py": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "5a61beff710316b4754a91eeef4856a9666f45b9"
+    },
+    "application/webconfig/static/js/settings-form.js": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "7f3c4f795c2abb0de77df8f6ec011081c207ae7f"
+    },
+    "tests/recovery/test_configuration_restart.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "75ffe334baea2fa1dc2b4d489f01ce1121ce9fca"
     }
   }
 }
