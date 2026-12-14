@@ -48,7 +48,7 @@ def seed_config(root, snapshot, user, source_revision, query):
 def import_entries(root, records, query):
     """Check every destination before writing any payload. Never replace defaults."""
     from billy_runtime import updates
-    allowed = (set(updates.SHARED) - {"state"}) | {"persona.ini", "state/last_song.json"}
+    allowed = (set(updates.SHARED) - {"state"}) | {"persona.ini", "state/last_song.json", "news_sources.json"}
     directories, files = [], []
     preserved = 0
     for relative, record in sorted(records.items()):

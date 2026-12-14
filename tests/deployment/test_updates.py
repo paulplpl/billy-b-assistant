@@ -48,6 +48,7 @@ def root(tmp_path):
     (tmp_path / 'venv/bin/python').write_text('original interpreter')
     (tmp_path / '.env').write_text('FLASK_PORT=8080\n')
     (tmp_path / 'persona.ini').write_text('original persona')
+    (tmp_path / 'news_sources.json').write_text('{"version":1,"sources":[]}')
     (tmp_path / 'profiles').mkdir()
     (tmp_path / 'profiles/owner.ini').write_text('private memory')
     return tmp_path
@@ -143,6 +144,7 @@ def test_failed_startup_rolls_back_without_config_rollback(root, monkeypatch):
     assert updates.job(root)['state'] == 'rolled_back'
     assert updates.state(root)['current']['id'] == 'baseline'
     assert (root / 'persona.ini').read_text() == 'original persona'
+    assert (root / 'news_sources.json').read_text() == '{"version":1,"sources":[]}'
 
 
 @pytest.mark.parametrize('phase', ['activating', 'validating', 'rolling_back'])
@@ -178,6 +180,7 @@ def test_manual_rollback_keeps_newer_release_as_reverse_target(root, monkeypatch
     assert updates.state(root)['current'] == before
     assert updates.state(root)['previous'] == record
     assert (root / 'current-source').resolve() == root
+    assert (root / 'news_sources.json').read_text() == '{"version":1,"sources":[]}'
 
 
 def test_health_requires_current_software_and_fresh_both_services(root):
@@ -394,6 +397,8 @@ def test_prepare_combines_archived_code_and_isolated_environment_preserving_data
     assert python.read_text() == 'new interpreter'
     assert (source / 'profiles/owner.ini').read_text() == 'private memory'
     assert (root / 'profiles/new.ini').read_text() == 'new profile'
+    assert (root / 'news_sources.json').read_text() == '{"version":1,"sources":[]}'
+    assert not (source / 'news_sources.json').exists()
     assert not updates.state(root)
     assert (root / 'venv/bin/python').read_text() == 'original interpreter'
     assert ['git', 'fetch', '--no-tags', 'origin', 'refs/tags/v2'] in calls

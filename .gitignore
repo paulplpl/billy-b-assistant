@@ -83,6 +83,7 @@ core/__pycache__/
 .env*
 !.env.example
 persona.ini
+/news_sources.json
 versions.ini
 venv
 webconfig/node_modules

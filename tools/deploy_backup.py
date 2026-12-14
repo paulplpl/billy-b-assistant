@@ -13,9 +13,9 @@ from pathlib import Path
 DATA = (".env", "persona.ini", "profiles", "personas", "knowledge",
         "custom_songs", "models", "wakewords", "private",
         "sounds/wake-up/custom", "sounds/response-history",
-        "state/last_song.json")
+        "state/last_song.json", "news_sources.json")
 # Native software/recovery/absolute-path metadata is intentionally excluded.
-FILE_DATA = {".env", "persona.ini", "state/last_song.json"}
+FILE_DATA = {".env", "persona.ini", "state/last_song.json", "news_sources.json"}
 SCHEMA = 1
 BUFFER = 1024 * 1024
 
