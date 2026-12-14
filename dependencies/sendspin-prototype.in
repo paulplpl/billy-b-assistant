@@ -1,0 +1,3 @@
+# Direct dependency for the explicitly invoked silent diagnostic only.
+# Production activation requires a reviewed hashed 3.13 dependency lock update.
+aiosendspin==11.0.0

@@ -1,0 +1,914 @@
+{
+  "schema": 1,
+  "upstream_repository": "Thokoop/billy-b-assistant",
+  "upstream_sha": "47a30169a542b4c8795c81ce7d588a5af4239d85",
+  "reviewed_candidate": "559e9f80779a0972dc4871b758d8742393940292",
+  "review_status": "inventory classified; minimization and owner acceptance open",
+  "groups": {
+    "GPIO": {
+      "requirement": "C01-C03 / ADR-003/004",
+      "commits": [
+        "fa6553778e1e557efe8fe556d4af703893c6077e"
+      ],
+      "evidence": [
+        "docs/C01_C03_GPIO_CONFIGURATION.md",
+        "tests/test_gpio_layout.py"
+      ],
+      "disposition": "retain; upstream candidate; physical Hardware A pending"
+    },
+    "UAME": {
+      "requirement": "C05 / ADR-014",
+      "commits": [
+        "1e3216163f5ddcf0086a1c5afe01e276730c33e6"
+      ],
+      "evidence": [
+        "docs/C05_UAME.md",
+        "tests/test_uame.py"
+      ],
+      "disposition": "opt-in; preserve native scheduler; external transport pending"
+    },
+    "PEER": {
+      "requirement": "C05.9 / ADR-016",
+      "commits": [
+        "99344e4e349594240d4bf5a1c7813b8420abd3d2"
+      ],
+      "evidence": [
+        "docs/C05_9_IMPLEMENTATION.md",
+        "tests/test_external_pcm.py",
+        "tests/bluetooth/test_peer_media.py"
+      ],
+      "disposition": "retain provisionally; real play-event adapters not wired"
+    },
+    "SENDSPIN": {
+      "requirement": "C05.6 / ADR-015/016",
+      "commits": [],
+      "evidence": [
+        "docs/C05_SENDSPIN.md",
+        "tests/test_sendspin_buffer.py"
+      ],
+      "disposition": "experimental receive-only; no production lock or player"
+    },
+    "RELEASE": {
+      "requirement": "C06 / ADR-010",
+      "commits": [
+        "69fc047189b575e129e2c3d192fcd4f491673f96"
+      ],
+      "evidence": [
+        "docs/C06_RELEASE_REPOSITORY.md",
+        "tests/deployment/test_release_repository.py",
+        "tests/deployment/test_updates.py"
+      ],
+      "disposition": "retain fork policy; actual update/rollback open"
+    },
+    "PY313": {
+      "requirement": "Owner-approved Python 3.13 baseline",
+      "commits": [],
+      "evidence": [
+        "docs/ARCHITECTURE.md",
+        "docs/CI_CD.md",
+        "tests/deployment/test_environments.py"
+      ],
+      "disposition": "retain narrowed supported runtime"
+    },
+    "METADATA": {
+      "requirement": "D-B05-001/002",
+      "commits": [
+        "e6eb23e71e3e1f7b263e5200051845c21ae9e1f9"
+      ],
+      "evidence": [
+        "docs/CANARY_TEST_PLAN.md",
+        "tests/test_song_playback_metadata.py"
+      ],
+      "disposition": "upstream defect candidate; recognition monitor"
+    },
+    "MQTT": {
+      "requirement": "D-B12-001",
+      "commits": [],
+      "evidence": [
+        "docs/CANARY_TEST_PLAN.md",
+        "tests/test_mqtt_lifecycle.py"
+      ],
+      "disposition": "upstream candidate; authenticated retest open"
+    },
+    "SAY": {
+      "requirement": "D-B12-002/003/004",
+      "commits": [
+        "4a51cd229daaaa257d7a5825dc59d33bc90721bf"
+      ],
+      "evidence": [
+        "docs/CANARY_TEST_PLAN.md",
+        "tests/test_literal_announcement.py",
+        "tests/test_live_clips.py"
+      ],
+      "disposition": "review/minimize; not fully qualified; cited commit is test-only"
+    },
+    "FFMPEG": {
+      "requirement": "Owner-approved FFmpeg offload",
+      "commits": [],
+      "evidence": [
+        "docs/FFMPEG_OFFLOAD.md",
+        "tests/deployment/test_system_packages.py"
+      ],
+      "disposition": "retain optional local conversion, no mandatory FFmpeg"
+    },
+    "DEP": {
+      "requirement": "DEP-01 through DEP-04 / ADR-009/011",
+      "commits": [
+        "559e9f80779a0972dc4871b758d8742393940292",
+        "10ed706b985aff0318ffac76dd5b9516cd7e2821",
+        "a370e4014948795f01e79caf2843c3070a629dea",
+        "4e55f7810b15d5bb5bb16b47ad258b6b2982ff22",
+        "734a1e7431e88a2eb0acca79f1584de06f727aa4",
+        "d5bd58d658e8b47288785f19a13ab8003149756b",
+        "886364d21a5e9d66e2e72efcfae62cb6612a8360",
+        "babebfad0fd37689bbf8c6a07cb909bca7c0024e",
+        "cb453a90044024dfb224114c6f8fc3d5e1d63f6a",
+        "b0fc97e1562b0f68b72f7f28fccdaa55222d8305",
+        "22fe44a569962a1f372f00e0048d5ebdb5b1d767",
+        "8385a31a749f856e3f93ba76e2b7fdb2387e7ce1",
+        "e2512d0f7dd0193ea0177c312b5eaaa63a253774",
+        "23602ec67489fd81185db7df3df785f15c4768e9",
+        "0530cec717cbc6f7b97bf2fabdcd1e248b898027",
+        "a90a99e31d9d46c4ec08f7a6d7e91ee153ed9d6e",
+        "5a61beff710316b4754a91eeef4856a9666f45b9",
+        "0675cb85f9ab70553cdc555bc7535c27eeb7abbd",
+        "7f3c4f795c2abb0de77df8f6ec011081c207ae7f",
+        "79d67c21a7dfbdaa97fd6edccefd9fc69641a83c",
+        "958386a13818e696dcd1a006e336eca392e95242",
+        "13c3b173db7355fa26fa89b2df4af700a6fbd467",
+        "75ffe334baea2fa1dc2b4d489f01ce1121ce9fca",
+        "239701afd458fa72150295227b9baa120c75e24b",
+        "e7f7dd66e848f6e9fc0ab760f032165003e74e05",
+        "709133b362b67ba680becfdf74d729e37af16fde",
+        "341ee87a701bba52ea36bd409e13df675c7b596a",
+        "ba10f7d1dab9a84b9816bd9fd5e56e3f3d98ee59",
+        "f5bf60e3ed2abf005d4523f56a06fa705f3ceedf",
+        "5cfe25c9287c99f20a7e43b1f795bf15d364e98d",
+        "835966e83f47739eb67684937f199ca77a3963c8",
+        "a3f042ad30e221abe38cc15944b691381a00f7c0"
+      ],
+      "evidence": [
+        "docs/DEP-03_DEPLOYMENT_ARCHITECTURE.md",
+        "docs/DEP-04_IMPLEMENTATION.md",
+        "tests/deployment/test_deploy_activate.py",
+        "tests/deployment/test_update_process.py",
+        "tests/deployment/test_deploy_managed.py",
+        "tests/deployment/test_deploy_lifecycle.py",
+        "docs/DEPLOYMENT_RUNBOOK.md",
+        "tests/deployment/test_dep05_host_audit.py",
+        "docs/DEP-05_HOST_RECONCILIATION.md",
+        "tests/deployment/test_deploy_plan.py",
+        "tests/deployment/test_deploy_install.py",
+        "tests/recovery/test_configuration_restart.py",
+        "tests/deployment/test_news_sources.py"
+      ],
+      "disposition": "standalone orchestration; simplify duplication before acceptance"
+    },
+    "VNV": {
+      "requirement": "Canary V&V / ALSA and diagnostics",
+      "commits": [],
+      "evidence": [
+        "docs/CANARY_TEST_PLAN.md",
+        "docs/ALSA_ACCEPTANCE.md"
+      ],
+      "disposition": "retain evidence; physical qualification separate"
+    },
+    "GOV": {
+      "requirement": "INT-01/02 / ADR-001/002/013",
+      "commits": [
+        "71e738b4ea8b25c5713b44aa82d930d2825da37c"
+      ],
+      "evidence": [
+        "AGENTS.md",
+        "docs/INT-02_UPSTREAM_MERGE.md",
+        "docs/CI_CD.md"
+      ],
+      "disposition": "preserve ancestry and review evidence"
+    },
+    "UTR": {
+      "requirement": "Owner-approved UTR review",
+      "commits": [],
+      "evidence": [
+        "docs/UPSTREAM_TRACEABILITY.md"
+      ],
+      "disposition": "governance controls; owner review required for amendments"
+    }
+  },
+  "files": {
+    ".env.example": {
+      "status": "M",
+      "groups": [
+        "GPIO",
+        "UAME",
+        "RELEASE"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    ".github/workflows/install-check.yml": {
+      "status": "M",
+      "groups": [
+        "PY313"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    ".github/workflows/regression.yml": {
+      "status": "M",
+      "groups": [
+        "PY313"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "AGENTS.md": {
+      "status": "A",
+      "groups": [
+        "GOV"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "README.md": {
+      "status": "M",
+      "groups": [
+        "FFMPEG",
+        "DEP"
+      ],
+      "review_ref": "cb453a90044024dfb224114c6f8fc3d5e1d63f6a"
+    },
+    "application/core/audio.py": {
+      "status": "M",
+      "groups": [
+        "UAME",
+        "PEER",
+        "METADATA",
+        "SAY"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/bluetooth/endpoints.py": {
+      "status": "M",
+      "groups": [
+        "UAME",
+        "PEER"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/bluetooth/mode.py": {
+      "status": "M",
+      "groups": [
+        "PEER"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/button.py": {
+      "status": "M",
+      "groups": [
+        "SAY"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/config.py": {
+      "status": "M",
+      "groups": [
+        "GPIO"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/external_pcm.py": {
+      "status": "A",
+      "groups": [
+        "PEER"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/movements.py": {
+      "status": "M",
+      "groups": [
+        "GPIO",
+        "UAME"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/mqtt.py": {
+      "status": "M",
+      "groups": [
+        "MQTT",
+        "SAY"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/playback_queue.py": {
+      "status": "M",
+      "groups": [
+        "PEER"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/say.py": {
+      "status": "M",
+      "groups": [
+        "SAY"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/sendspin_buffer.py": {
+      "status": "A",
+      "groups": [
+        "SENDSPIN"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/core/uame.py": {
+      "status": "A",
+      "groups": [
+        "UAME"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "application/webconfig/app/state.py": {
+      "status": "M",
+      "groups": [
+        "RELEASE"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "billy_runtime/configuration_schema.py": {
+      "status": "M",
+      "groups": [
+        "GPIO",
+        "UAME",
+        "RELEASE",
+        "MQTT"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "billy_runtime/environments.py": {
+      "status": "M",
+      "groups": [
+        "PY313"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "billy_runtime/gpio_layout.py": {
+      "status": "A",
+      "groups": [
+        "GPIO"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "billy_runtime/release_repository.py": {
+      "status": "A",
+      "groups": [
+        "RELEASE"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "billy_runtime/updates.py": {
+      "status": "M",
+      "groups": [
+        "RELEASE",
+        "DEP"
+      ],
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
+    },
+    "dependencies/sendspin-prototype.in": {
+      "status": "A",
+      "groups": [
+        "SENDSPIN"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "dependencies/system-packages.json": {
+      "status": "M",
+      "groups": [
+        "FFMPEG"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/ADR-016_AUDIO_ARBITRATION.md": {
+      "status": "A",
+      "groups": [
+        "PEER",
+        "SENDSPIN"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/ALSA_ACCEPTANCE.md": {
+      "status": "A",
+      "groups": [
+        "VNV"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/ARCHITECTURE.md": {
+      "status": "A",
+      "groups": [
+        "GOV",
+        "DEP"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/C01_C03_GPIO_CONFIGURATION.md": {
+      "status": "A",
+      "groups": [
+        "GPIO"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/C05_9_IMPLEMENTATION.md": {
+      "status": "A",
+      "groups": [
+        "PEER"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/C05_SENDSPIN.md": {
+      "status": "A",
+      "groups": [
+        "SENDSPIN"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/C05_UAME.md": {
+      "status": "A",
+      "groups": [
+        "UAME"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/C06_RELEASE_REPOSITORY.md": {
+      "status": "A",
+      "groups": [
+        "RELEASE"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/CANARY_TEST_PLAN.md": {
+      "status": "A",
+      "groups": [
+        "VNV",
+        "DEP"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/CI_CD.md": {
+      "status": "A",
+      "groups": [
+        "GOV",
+        "DEP"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/DEP-02_DEPLOYMENT_REUSE_AUDIT.md": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/DEP-03_DEPLOYMENT_ARCHITECTURE.md": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/DEP-04_IMPLEMENTATION.md": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "a3f042ad30e221abe38cc15944b691381a00f7c0"
+    },
+    "docs/FFMPEG_OFFLOAD.md": {
+      "status": "A",
+      "groups": [
+        "FFMPEG"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/INT-01_UPSTREAM_INTEGRATION_REVIEW.md": {
+      "status": "A",
+      "groups": [
+        "GOV"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/INT-02_UPSTREAM_MERGE.md": {
+      "status": "A",
+      "groups": [
+        "GOV"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/bluetooth/test_controls.py": {
+      "status": "M",
+      "groups": [
+        "SAY"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/bluetooth/test_peer_media.py": {
+      "status": "A",
+      "groups": [
+        "PEER"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/deployment/install-container.sh": {
+      "status": "M",
+      "groups": [
+        "PY313",
+        "FFMPEG"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/deployment/test_deploy_activate.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "10ed706b985aff0318ffac76dd5b9516cd7e2821"
+    },
+    "tests/deployment/test_deploy_backup.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "ba10f7d1dab9a84b9816bd9fd5e56e3f3d98ee59"
+    },
+    "tests/deployment/test_deploy_host.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/deployment/test_deploy_plan.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "e2512d0f7dd0193ea0177c312b5eaaa63a253774"
+    },
+    "tests/deployment/test_deploy_prepare.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "10ed706b985aff0318ffac76dd5b9516cd7e2821"
+    },
+    "tests/deployment/test_environments.py": {
+      "status": "M",
+      "groups": [
+        "PY313"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/deployment/test_release_channels.py": {
+      "status": "M",
+      "groups": [
+        "RELEASE"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/deployment/test_release_repository.py": {
+      "status": "A",
+      "groups": [
+        "RELEASE"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/deployment/test_system_packages.py": {
+      "status": "M",
+      "groups": [
+        "FFMPEG"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/deployment/test_updates.py": {
+      "status": "M",
+      "groups": [
+        "RELEASE",
+        "DEP"
+      ],
+      "review_ref": "5cfe25c9287c99f20a7e43b1f795bf15d364e98d"
+    },
+    "tests/test_alsa_test.py": {
+      "status": "A",
+      "groups": [
+        "VNV"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/test_canary_preflight.py": {
+      "status": "A",
+      "groups": [
+        "VNV",
+        "DEP"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/test_external_pcm.py": {
+      "status": "A",
+      "groups": [
+        "PEER"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/test_gpio_layout.py": {
+      "status": "A",
+      "groups": [
+        "GPIO"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/test_literal_announcement.py": {
+      "status": "A",
+      "groups": [
+        "SAY"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/test_live_clips.py": {
+      "status": "M",
+      "groups": [
+        "SAY"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/test_mqtt_lifecycle.py": {
+      "status": "M",
+      "groups": [
+        "MQTT",
+        "SAY"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/test_sendspin_buffer.py": {
+      "status": "A",
+      "groups": [
+        "SENDSPIN"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/test_song_playback_metadata.py": {
+      "status": "A",
+      "groups": [
+        "METADATA"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tests/test_uame.py": {
+      "status": "A",
+      "groups": [
+        "UAME"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tools/alsa_test.py": {
+      "status": "A",
+      "groups": [
+        "VNV"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "tools/canary_preflight.py": {
+      "status": "A",
+      "groups": [
+        "DEP",
+        "VNV"
+      ],
+      "review_ref": "10ed706b985aff0318ffac76dd5b9516cd7e2821"
+    },
+    "tools/deploy.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "8385a31a749f856e3f93ba76e2b7fdb2387e7ce1"
+    },
+    "tools/deploy_activate.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
+    },
+    "tools/deploy_backup.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "709133b362b67ba680becfdf74d729e37af16fde"
+    },
+    "tools/deploy_host.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "10ed706b985aff0318ffac76dd5b9516cd7e2821"
+    },
+    "tools/deploy_prepare.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
+    },
+    "tools/sendspin_probe.py": {
+      "status": "A",
+      "groups": [
+        "SENDSPIN"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/UPSTREAM_TRACEABILITY.md": {
+      "status": "A",
+      "groups": [
+        "UTR"
+      ],
+      "review_ref": null
+    },
+    "docs/upstream-traceability.json": {
+      "status": "A",
+      "groups": [
+        "UTR"
+      ],
+      "review_ref": null
+    },
+    "tools/check_upstream_traceability.py": {
+      "status": "A",
+      "groups": [
+        "UTR"
+      ],
+      "review_ref": null
+    },
+    "tests/deployment/test_upstream_traceability.py": {
+      "status": "A",
+      "groups": [
+        "UTR"
+      ],
+      "review_ref": null
+    },
+    ".github/workflows/upstream-traceability.yml": {
+      "status": "A",
+      "groups": [
+        "UTR"
+      ],
+      "review_ref": null
+    },
+    "tests/deployment/test_deploy_import.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "f5bf60e3ed2abf005d4523f56a06fa705f3ceedf"
+    },
+    "tools/deploy_import.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "341ee87a701bba52ea36bd409e13df675c7b596a"
+    },
+    "tests/deployment/test_deploy_install.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "23602ec67489fd81185db7df3df785f15c4768e9"
+    },
+    "tools/deploy_install.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "22fe44a569962a1f372f00e0048d5ebdb5b1d767"
+    },
+    "tests/deployment/test_deploy_reconcile.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "734a1e7431e88a2eb0acca79f1584de06f727aa4"
+    },
+    "tools/deploy_reconcile.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
+    },
+    "tests/deployment/test_deploy_verify.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
+    },
+    "tools/deploy_verify.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
+    },
+    "tests/deployment/test_update_process.py": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "886364d21a5e9d66e2e72efcfae62cb6612a8360"
+    },
+    "tools/deploy_managed.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
+    },
+    "tests/deployment/test_deploy_managed.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
+    },
+    "docs/DEPLOYMENT_RUNBOOK.md": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "0530cec717cbc6f7b97bf2fabdcd1e248b898027"
+    },
+    "tests/deployment/test_deploy_lifecycle.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "cb453a90044024dfb224114c6f8fc3d5e1d63f6a"
+    },
+    "tools/dep05_host_audit.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "b0fc97e1562b0f68b72f7f28fccdaa55222d8305"
+    },
+    "tests/deployment/test_dep05_host_audit.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "b0fc97e1562b0f68b72f7f28fccdaa55222d8305"
+    },
+    "docs/DEP-05_HOST_RECONCILIATION.md": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "b0fc97e1562b0f68b72f7f28fccdaa55222d8305"
+    },
+    "application/webconfig/app/routes/misc.py": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "13c3b173db7355fa26fa89b2df4af700a6fbd467"
+    },
+    "application/webconfig/startup.py": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "5a61beff710316b4754a91eeef4856a9666f45b9"
+    },
+    "application/webconfig/static/js/settings-form.js": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "7f3c4f795c2abb0de77df8f6ec011081c207ae7f"
+    },
+    "tests/recovery/test_configuration_restart.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "75ffe334baea2fa1dc2b4d489f01ce1121ce9fca"
+    },
+    ".gitignore": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "e7f7dd66e848f6e9fc0ab760f032165003e74e05"
+    },
+    "tests/deployment/test_news_sources.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "835966e83f47739eb67684937f199ca77a3963c8"
+    }
+  }
+}

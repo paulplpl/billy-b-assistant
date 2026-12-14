@@ -1,0 +1,25 @@
+name: Upstream traceability
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-traceability-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  traceability:
+    name: Upstream traceability gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test traceability checks using synthetic Git histories
+        run: python3 -m unittest discover -s tests/deployment -p test_upstream_traceability.py
+      - name: Verify upstream ancestry and registered source differences
+        run: python3 tools/check_upstream_traceability.py
