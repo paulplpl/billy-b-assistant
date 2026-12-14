@@ -7,7 +7,7 @@ import time
 import uuid
 
 from core.logger import logger
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from ..theme import device_name
 
@@ -166,15 +166,42 @@ def restart_billy_services():
         return jsonify({"status": "error", "error": str(e)}), 500
 
 
+def _web_restart_required():
+    """Compare saved bytes with the launch snapshot, not the reloaded UI env."""
+    from billy_runtime.configuration import revision
+    from billy_runtime.paths import INSTALL_ROOT
+
+    if os.environ.get('BILLY_WORKER_MODE') != 'web':
+        return False  # Preserve the standalone development interface.
+    startup = current_app.config.get('BILLY_STARTUP_CONFIG_REVISION')
+    if not startup:
+        raise RuntimeError('Webconfig startup revision is unavailable')
+    return revision((INSTALL_ROOT / '.env').read_bytes()) != startup
+
+
 @bp.route('/restart-billy', methods=['POST'])
 def restart_billy_only():
-    """Restart only billy.service (not the webconfig), used for persona changes."""
+    """Restart the core; also restart Webconfig when saved settings changed."""
+    try:
+        restart_web = _web_restart_required()
+    except (OSError, RuntimeError):
+        return jsonify({
+            "status": "error",
+            "error": "Cannot verify configuration revision; use the full Restart action.",
+        }), 503
     try:
         threading.Thread(
-            target=_restart_billy_only_in_background,
+            target=(
+                _restart_billy_services_in_background
+                if restart_web else _restart_billy_only_in_background
+            ),
             daemon=True,
         ).start()
-        return jsonify({"status": "ok", "message": f"Restarting {device_name()}..."})
+        return jsonify({
+            "status": "ok",
+            "message": f"Restarting {device_name()}...",
+            "restart_scope": "both" if restart_web else "core",
+        })
     except Exception as e:
         return jsonify({"status": "error", "error": str(e)}), 500
 
