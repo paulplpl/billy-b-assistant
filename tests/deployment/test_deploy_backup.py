@@ -19,6 +19,7 @@ def fixture(tmp_path, monkeypatch):
     root.mkdir()
     (root / ".env").write_text("API_KEY=synthetic-private-value\n")
     (root / "persona.ini").write_text("[persona]\nname=test\n")
+    (root / "news_sources.json").write_text('{"version":1,"sources":[]}\n')
     (root / "profiles").mkdir()
     (root / "profiles/profile.json").write_text('{"name":"synthetic"}')
     (root / "profiles/empty").mkdir()
@@ -54,6 +55,7 @@ def test_roundtrip_and_private_modes(fixture):
     assert (stage / ".env").read_bytes() == (root / ".env").read_bytes()
     assert (stage / "profiles/empty").is_dir()
     assert (stage / "state/last_song.json").is_file()
+    assert (stage / "news_sources.json").read_bytes() == (root / "news_sources.json").read_bytes()
     for path in ("state/software", "state/unknown.json", "venv"):
         assert not (stage / path).exists()
     for base in (target, stage):
@@ -110,11 +112,14 @@ def test_corrupt_backup_rejected_before_staging(fixture, mutation):
     assert not dest.exists()
 
 
-@pytest.mark.parametrize("kind", ["symlink", "hardlink", "fifo"])
+@pytest.mark.parametrize("kind", ["symlink", "hardlink", "fifo", "news-directory"])
 def test_source_special_file_rejected(fixture, kind):
     root, private, uid = fixture
     source = root / "profiles/bad"
-    if kind == "symlink":
+    if kind == "news-directory":
+        (root / "news_sources.json").unlink()
+        (root / "news_sources.json").mkdir()
+    elif kind == "symlink":
         source.symlink_to(root / ".env")
     elif kind == "hardlink":
         os.link(root / ".env", source)
