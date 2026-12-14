@@ -137,7 +137,15 @@
         "958386a13818e696dcd1a006e336eca392e95242",
         "13c3b173db7355fa26fa89b2df4af700a6fbd467",
         "75ffe334baea2fa1dc2b4d489f01ce1121ce9fca",
-        "239701afd458fa72150295227b9baa120c75e24b"
+        "239701afd458fa72150295227b9baa120c75e24b",
+        "e7f7dd66e848f6e9fc0ab760f032165003e74e05",
+        "709133b362b67ba680becfdf74d729e37af16fde",
+        "341ee87a701bba52ea36bd409e13df675c7b596a",
+        "ba10f7d1dab9a84b9816bd9fd5e56e3f3d98ee59",
+        "f5bf60e3ed2abf005d4523f56a06fa705f3ceedf",
+        "5cfe25c9287c99f20a7e43b1f795bf15d364e98d",
+        "835966e83f47739eb67684937f199ca77a3963c8",
+        "a3f042ad30e221abe38cc15944b691381a00f7c0"
       ],
       "evidence": [
         "docs/DEP-03_DEPLOYMENT_ARCHITECTURE.md",
@@ -151,7 +159,8 @@
         "docs/DEP-05_HOST_RECONCILIATION.md",
         "tests/deployment/test_deploy_plan.py",
         "tests/deployment/test_deploy_install.py",
-        "tests/recovery/test_configuration_restart.py"
+        "tests/recovery/test_configuration_restart.py",
+        "tests/deployment/test_news_sources.py"
       ],
       "disposition": "standalone orchestration; simplify duplication before acceptance"
     },
@@ -467,7 +476,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "239701afd458fa72150295227b9baa120c75e24b"
+      "review_ref": "a3f042ad30e221abe38cc15944b691381a00f7c0"
     },
     "docs/FFMPEG_OFFLOAD.md": {
       "status": "A",
@@ -524,7 +533,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+      "review_ref": "ba10f7d1dab9a84b9816bd9fd5e56e3f3d98ee59"
     },
     "tests/deployment/test_deploy_host.py": {
       "status": "A",
@@ -581,7 +590,7 @@
         "RELEASE",
         "DEP"
       ],
-      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
+      "review_ref": "5cfe25c9287c99f20a7e43b1f795bf15d364e98d"
     },
     "tests/test_alsa_test.py": {
       "status": "A",
@@ -689,7 +698,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+      "review_ref": "709133b362b67ba680becfdf74d729e37af16fde"
     },
     "tools/deploy_host.py": {
       "status": "A",
@@ -752,14 +761,14 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "a370e4014948795f01e79caf2843c3070a629dea"
+      "review_ref": "f5bf60e3ed2abf005d4523f56a06fa705f3ceedf"
     },
     "tools/deploy_import.py": {
       "status": "A",
       "groups": [
         "DEP"
       ],
-      "review_ref": "a370e4014948795f01e79caf2843c3070a629dea"
+      "review_ref": "341ee87a701bba52ea36bd409e13df675c7b596a"
     },
     "tests/deployment/test_deploy_install.py": {
       "status": "A",
@@ -886,6 +895,20 @@
         "DEP"
       ],
       "review_ref": "75ffe334baea2fa1dc2b4d489f01ce1121ce9fca"
+    },
+    ".gitignore": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "e7f7dd66e848f6e9fc0ab760f032165003e74e05"
+    },
+    "tests/deployment/test_news_sources.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "835966e83f47739eb67684937f199ca77a3963c8"
     }
   }
 }
