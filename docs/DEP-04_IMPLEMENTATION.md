@@ -849,3 +849,48 @@ Review refinement: compare saved bytes with both the immutable launch revision
 and the worker's current applied revision. A disk-only revert after a hot
 reload, or a missing applied revision with a known launch identity, must
 also request both services. Regression coverage includes both cases.
+
+
+## DEP-07 prerequisite: D-DEP-005 persistent news registry
+
+PR #11 merged D-DEP-004 as 2ced78fde60c085a20a67acf10f282e236d64e39
+after 10/10 applicable push and PR CI jobs passed at
+447ef35c82ec8d5c9bbd26e6f24b7b141f912757. Physical V&V remains open.
+
+DEP-06 observed untracked root news_sources.json after native application
+operation. The installer correctly refused a dirty checkout; a local Git
+exclude was used on Alice. Source audit confirms core.news_manager writes
+the registry under config.ROOT_DIR, which already equals INSTALL_ROOT even
+for a selected managed release. It is device data, not release code.
+
+This correction classifies only /news_sources.json in the repository ignore
+rules, and the exact regular file news_sources.json in the private snapshot
+and initial import allowlists. No other untracked files are exempted. A
+missing optional registry is valid; old snapshots remain readable. The
+snapshot copies exact bytes with existing integrity/ownership/private-mode
+checks. Import never overwrites conflicting data; no blanket state import,
+automatic migration, or change to the snapshot format is introduced.
+
+The native managed updater already preserves the installation root. No
+change to its shared-directory list, selection, bootstrap, health predicate,
+or rollback logic is needed. Tests use actual news_manager load/save and
+a disposable Git repository, backup/restore and conflict checks, plus
+existing native candidate preparation and rollback fixtures.
+
+Alice's fixed older bootstrap still lacks these repository ignore and
+snapshot allowlist changes. Preserve its current local Git exclusion;
+do not edit the tracked .gitignore, receipts, or bootstrap SHA on Alice.
+A snapshot produced by older deployment tools does not capture this registry.
+Preserve any existing custom registry independently in the private backup
+before DEP-07; do not paste its contents or feed URLs into Git/logs. A new
+snapshot containing this file must be verified/imported with the matching
+new tools, not assumed backward compatible with an older verifier. The
+existing bootstrapped tool identity must be honored. Future bootstrap
+migration and physical recovery are separately authorized.
+
+CI pending. No device mutation, main merge, tag, or release. Physical
+acceptance: exercise news registry creation/edit and clean Git status,
+confirm known-good data preserved before/after approved managed update and
+rollback, and verify the new tool's snapshot/import contract on an
+appropriate clean test installation. D-DEP-004 physical acceptance remains
+open and may be tested in the same supervised lifecycle.
