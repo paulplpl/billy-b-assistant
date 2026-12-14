@@ -206,13 +206,6 @@
       ],
       "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
     },
-    ".github/workflows/upstream-traceability.yml": {
-      "status": "A",
-      "groups": [
-        "UTR"
-      ],
-      "review_ref": null
-    },
     "AGENTS.md": {
       "status": "A",
       "groups": [
@@ -318,33 +311,12 @@
       ],
       "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
     },
-    "application/webconfig/app/routes/misc.py": {
-      "status": "M",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "0675cb85f9ab70553cdc555bc7535c27eeb7abbd"
-    },
     "application/webconfig/app/state.py": {
       "status": "M",
       "groups": [
         "RELEASE"
       ],
       "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
-    },
-    "application/webconfig/startup.py": {
-      "status": "M",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "5a61beff710316b4754a91eeef4856a9666f45b9"
-    },
-    "application/webconfig/static/js/settings-form.js": {
-      "status": "M",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "7f3c4f795c2abb0de77df8f6ec011081c207ae7f"
     },
     "billy_runtime/configuration_schema.py": {
       "status": "M",
@@ -494,20 +466,6 @@
       ],
       "review_ref": "958386a13818e696dcd1a006e336eca392e95242"
     },
-    "docs/DEP-05_HOST_RECONCILIATION.md": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "b0fc97e1562b0f68b72f7f28fccdaa55222d8305"
-    },
-    "docs/DEPLOYMENT_RUNBOOK.md": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "0530cec717cbc6f7b97bf2fabdcd1e248b898027"
-    },
     "docs/FFMPEG_OFFLOAD.md": {
       "status": "A",
       "groups": [
@@ -528,20 +486,6 @@
         "GOV"
       ],
       "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
-    },
-    "docs/UPSTREAM_TRACEABILITY.md": {
-      "status": "A",
-      "groups": [
-        "UTR"
-      ],
-      "review_ref": null
-    },
-    "docs/upstream-traceability.json": {
-      "status": "A",
-      "groups": [
-        "UTR"
-      ],
-      "review_ref": null
     },
     "tests/bluetooth/test_controls.py": {
       "status": "M",
@@ -565,13 +509,6 @@
       ],
       "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
     },
-    "tests/deployment/test_dep05_host_audit.py": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "b0fc97e1562b0f68b72f7f28fccdaa55222d8305"
-    },
     "tests/deployment/test_deploy_activate.py": {
       "status": "A",
       "groups": [
@@ -593,34 +530,6 @@
       ],
       "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
     },
-    "tests/deployment/test_deploy_import.py": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "a370e4014948795f01e79caf2843c3070a629dea"
-    },
-    "tests/deployment/test_deploy_install.py": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "23602ec67489fd81185db7df3df785f15c4768e9"
-    },
-    "tests/deployment/test_deploy_lifecycle.py": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "cb453a90044024dfb224114c6f8fc3d5e1d63f6a"
-    },
-    "tests/deployment/test_deploy_managed.py": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
-    },
     "tests/deployment/test_deploy_plan.py": {
       "status": "A",
       "groups": [
@@ -634,20 +543,6 @@
         "DEP"
       ],
       "review_ref": "10ed706b985aff0318ffac76dd5b9516cd7e2821"
-    },
-    "tests/deployment/test_deploy_reconcile.py": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "734a1e7431e88a2eb0acca79f1584de06f727aa4"
-    },
-    "tests/deployment/test_deploy_verify.py": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
     },
     "tests/deployment/test_environments.py": {
       "status": "M",
@@ -677,13 +572,6 @@
       ],
       "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
     },
-    "tests/deployment/test_update_process.py": {
-      "status": "M",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "886364d21a5e9d66e2e72efcfae62cb6612a8360"
-    },
     "tests/deployment/test_updates.py": {
       "status": "M",
       "groups": [
@@ -691,20 +579,6 @@
         "DEP"
       ],
       "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
-    },
-    "tests/deployment/test_upstream_traceability.py": {
-      "status": "A",
-      "groups": [
-        "UTR"
-      ],
-      "review_ref": null
-    },
-    "tests/recovery/test_configuration_restart.py": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "79d67c21a7dfbdaa97fd6edccefd9fc69641a83c"
     },
     "tests/test_alsa_test.py": {
       "status": "A",
@@ -793,20 +667,6 @@
       ],
       "review_ref": "10ed706b985aff0318ffac76dd5b9516cd7e2821"
     },
-    "tools/check_upstream_traceability.py": {
-      "status": "A",
-      "groups": [
-        "UTR"
-      ],
-      "review_ref": null
-    },
-    "tools/dep05_host_audit.py": {
-      "status": "A",
-      "groups": [
-        "DEP"
-      ],
-      "review_ref": "b0fc97e1562b0f68b72f7f28fccdaa55222d8305"
-    },
     "tools/deploy.py": {
       "status": "A",
       "groups": [
@@ -835,12 +695,75 @@
       ],
       "review_ref": "10ed706b985aff0318ffac76dd5b9516cd7e2821"
     },
+    "tools/deploy_prepare.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
+    },
+    "tools/sendspin_probe.py": {
+      "status": "A",
+      "groups": [
+        "SENDSPIN"
+      ],
+      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+    },
+    "docs/UPSTREAM_TRACEABILITY.md": {
+      "status": "A",
+      "groups": [
+        "UTR"
+      ],
+      "review_ref": null
+    },
+    "docs/upstream-traceability.json": {
+      "status": "A",
+      "groups": [
+        "UTR"
+      ],
+      "review_ref": null
+    },
+    "tools/check_upstream_traceability.py": {
+      "status": "A",
+      "groups": [
+        "UTR"
+      ],
+      "review_ref": null
+    },
+    "tests/deployment/test_upstream_traceability.py": {
+      "status": "A",
+      "groups": [
+        "UTR"
+      ],
+      "review_ref": null
+    },
+    ".github/workflows/upstream-traceability.yml": {
+      "status": "A",
+      "groups": [
+        "UTR"
+      ],
+      "review_ref": null
+    },
+    "tests/deployment/test_deploy_import.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "a370e4014948795f01e79caf2843c3070a629dea"
+    },
     "tools/deploy_import.py": {
       "status": "A",
       "groups": [
         "DEP"
       ],
       "review_ref": "a370e4014948795f01e79caf2843c3070a629dea"
+    },
+    "tests/deployment/test_deploy_install.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "23602ec67489fd81185db7df3df785f15c4768e9"
     },
     "tools/deploy_install.py": {
       "status": "A",
@@ -849,21 +772,21 @@
       ],
       "review_ref": "22fe44a569962a1f372f00e0048d5ebdb5b1d767"
     },
-    "tools/deploy_managed.py": {
+    "tests/deployment/test_deploy_reconcile.py": {
       "status": "A",
       "groups": [
         "DEP"
       ],
-      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
+      "review_ref": "734a1e7431e88a2eb0acca79f1584de06f727aa4"
     },
-    "tools/deploy_prepare.py": {
+    "tools/deploy_reconcile.py": {
       "status": "A",
       "groups": [
         "DEP"
       ],
       "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
     },
-    "tools/deploy_reconcile.py": {
+    "tests/deployment/test_deploy_verify.py": {
       "status": "A",
       "groups": [
         "DEP"
@@ -877,12 +800,89 @@
       ],
       "review_ref": "d5bd58d658e8b47288785f19a13ab8003149756b"
     },
-    "tools/sendspin_probe.py": {
+    "tests/deployment/test_update_process.py": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "886364d21a5e9d66e2e72efcfae62cb6612a8360"
+    },
+    "tools/deploy_managed.py": {
       "status": "A",
       "groups": [
-        "SENDSPIN"
+        "DEP"
       ],
-      "review_ref": "559e9f80779a0972dc4871b758d8742393940292"
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
+    },
+    "tests/deployment/test_deploy_managed.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "babebfad0fd37689bbf8c6a07cb909bca7c0024e"
+    },
+    "docs/DEPLOYMENT_RUNBOOK.md": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "0530cec717cbc6f7b97bf2fabdcd1e248b898027"
+    },
+    "tests/deployment/test_deploy_lifecycle.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "cb453a90044024dfb224114c6f8fc3d5e1d63f6a"
+    },
+    "tools/dep05_host_audit.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "b0fc97e1562b0f68b72f7f28fccdaa55222d8305"
+    },
+    "tests/deployment/test_dep05_host_audit.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "b0fc97e1562b0f68b72f7f28fccdaa55222d8305"
+    },
+    "docs/DEP-05_HOST_RECONCILIATION.md": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "b0fc97e1562b0f68b72f7f28fccdaa55222d8305"
+    },
+    "application/webconfig/app/routes/misc.py": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "0675cb85f9ab70553cdc555bc7535c27eeb7abbd"
+    },
+    "application/webconfig/startup.py": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "5a61beff710316b4754a91eeef4856a9666f45b9"
+    },
+    "application/webconfig/static/js/settings-form.js": {
+      "status": "M",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "7f3c4f795c2abb0de77df8f6ec011081c207ae7f"
+    },
+    "tests/recovery/test_configuration_restart.py": {
+      "status": "A",
+      "groups": [
+        "DEP"
+      ],
+      "review_ref": "79d67c21a7dfbdaa97fd6edccefd9fc69641a83c"
     }
   }
 }
