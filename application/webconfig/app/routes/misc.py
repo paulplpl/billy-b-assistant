@@ -176,7 +176,11 @@ def _web_restart_required():
     startup = current_app.config.get('BILLY_STARTUP_CONFIG_REVISION')
     if not startup:
         raise RuntimeError('Webconfig startup revision is unavailable')
-    return revision((INSTALL_ROOT / '.env').read_bytes()) != startup
+    saved = revision((INSTALL_ROOT / '.env').read_bytes())
+    applied = os.environ.get('BILLY_APPLIED_REVISION')
+    # A hot reload followed by a disk-only revert can leave the worker stale
+    # even when the saved bytes match its original launch snapshot.
+    return saved != startup or saved != applied
 
 
 @bp.route('/restart-billy', methods=['POST'])
