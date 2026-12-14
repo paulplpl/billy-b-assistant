@@ -134,3 +134,23 @@ def test_both_restart_reuses_native_order_and_lock():
     with lock:
         methods._restart_billy_services_in_background()
     restart.assert_called_once()
+
+
+def test_disk_revert_after_hot_reload_requires_web_restart(managed_web, monkeypatch):
+    web = managed_web
+    original = web.env.read_bytes()
+    web.env.write_bytes(b'FLASK_PORT=8080\nSILENCE_THRESHOLD=600\n')
+    changed = revision(web.env.read_bytes())
+    monkeypatch.setenv('BILLY_APPLIED_REVISION', changed)
+    web.env.write_bytes(original)
+    assert revision(web.env.read_bytes()) == web.startup
+    assert web.client.get('/__runtime_health').json['revision'] == changed
+    assert web.client.post('/restart-billy').json['restart_scope'] == 'both'
+    web.thread.assert_called_once_with(target=web.both, daemon=True)
+
+
+def test_missing_applied_revision_requests_both_services(managed_web, monkeypatch):
+    web = managed_web
+    monkeypatch.delenv('BILLY_APPLIED_REVISION')
+    assert web.client.post('/restart-billy').json['restart_scope'] == 'both'
+    web.thread.assert_called_once_with(target=web.both, daemon=True)
