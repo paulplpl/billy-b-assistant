@@ -844,3 +844,8 @@ promotion; revert setting and repeat. Test no-op core-only restart, port
 change, invalid settings and failed restart/recovery separately. Do not
 expose .env contents. Do not modify Alice's bootstrap to install this fix.
 D-DEP-005 and D-B12-002 remain separate. CI and physical qualification pending.
+
+Review refinement: compare saved bytes with both the immutable launch revision
+and the worker's current applied revision. A disk-only revert after a hot
+reload, or a missing applied revision with a known launch identity, must
+also request both services. Regression coverage includes both cases.
