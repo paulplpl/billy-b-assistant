@@ -19,6 +19,7 @@ def snapshot(tmp_path, monkeypatch):
     for name, value in {
         "profiles/test.json": "{}",
         "state/last_song.json": '{"song":"example"}',
+        "news_sources.json": '{"version":1,"sources":[]}',
         "state/software/selection.json": "{}",
         "private/extension/__init__.py": "pass",
         "wakewords/hey-billy.ppn": "tracked default",
@@ -86,6 +87,8 @@ def test_import_after_prepare_and_repeat(snapshot, monkeypatch):
     assert result["private_extension_files_retained_in_backup"] == 1
     assert (root / "state/last_song.json").read_bytes() == (snap / "data/state/last_song.json").read_bytes()
     assert not (root / "state/software/selection.json").exists()
+    assert (root / "news_sources.json").read_bytes() == (snap / "data/news_sources.json").read_bytes()
+    assert (root / "news_sources.json").stat().st_mode & 0o777 == 0o600
     assert not (root / "private").exists()
     assert (root / "profiles/test.json").stat().st_mode & 0o777 == 0o600
     assert apply(snapshot) == result
@@ -140,3 +143,15 @@ def test_activation_blocks_interrupted_import(snapshot, monkeypatch):
     with pytest.raises(ValueError, match="Data import requires reconciliation"):
         act.activate(root, USER, NEW, {}, query,
                      run=lambda *a: pytest.fail("unexpected service mutation"))
+
+
+def test_conflicting_news_registry_blocks_import_without_overwrite(snapshot, monkeypatch):
+    root, snap, query = prepared(snapshot, monkeypatch)
+    target = root / "news_sources.json"
+    target.write_text('{"version":1,"sources":[{"id":"existing"}]}')
+    target.chmod(0o600)
+    original = target.read_bytes()
+    with pytest.raises(ValueError):
+        apply(snapshot)
+    assert target.read_bytes() == original
+    assert not (root / "profiles").exists()
