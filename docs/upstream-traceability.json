@@ -134,7 +134,10 @@
         "0675cb85f9ab70553cdc555bc7535c27eeb7abbd",
         "7f3c4f795c2abb0de77df8f6ec011081c207ae7f",
         "79d67c21a7dfbdaa97fd6edccefd9fc69641a83c",
-        "958386a13818e696dcd1a006e336eca392e95242"
+        "958386a13818e696dcd1a006e336eca392e95242",
+        "13c3b173db7355fa26fa89b2df4af700a6fbd467",
+        "75ffe334baea2fa1dc2b4d489f01ce1121ce9fca",
+        "239701afd458fa72150295227b9baa120c75e24b"
       ],
       "evidence": [
         "docs/DEP-03_DEPLOYMENT_ARCHITECTURE.md",
@@ -464,7 +467,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "958386a13818e696dcd1a006e336eca392e95242"
+      "review_ref": "239701afd458fa72150295227b9baa120c75e24b"
     },
     "docs/FFMPEG_OFFLOAD.md": {
       "status": "A",
@@ -861,7 +864,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "0675cb85f9ab70553cdc555bc7535c27eeb7abbd"
+      "review_ref": "13c3b173db7355fa26fa89b2df4af700a6fbd467"
     },
     "application/webconfig/startup.py": {
       "status": "M",
@@ -882,7 +885,7 @@
       "groups": [
         "DEP"
       ],
-      "review_ref": "79d67c21a7dfbdaa97fd6edccefd9fc69641a83c"
+      "review_ref": "75ffe334baea2fa1dc2b4d489f01ce1121ce9fca"
     }
   }
 }
